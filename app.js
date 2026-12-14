@@ -383,14 +383,13 @@ function findDirByName(name) {
 }
 
 function collectVisible(nodes, ancestorVisible) {
-  const filtering = isFiltering();
   const result = [];
   for (const n of nodes) {
     const selfVisible = ancestorVisible || dirMatchesFilter(n.path);
     const children = collectVisible(n.children, selfVisible);
     if (selfVisible || children.length) result.push({ node: n, selfVisible, children });
   }
-  return { items: result, filtering };
+  return result;
 }
 
 function esc(s) {
@@ -406,7 +405,7 @@ function isFiltering() {
 function renderTree() {
   const container = $("tree");
   const filtering = isFiltering();
-  const { items } = collectVisible(state.tree, false);
+  const items = collectVisible(state.tree, false);
   if (!items.length) {
     if (!state.root) {
       container.innerHTML = '<p style="color:var(--muted)">Choisissez un dossier racine.</p>';
