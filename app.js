@@ -443,12 +443,8 @@ function buildChronoTree() {
     }
     tree.push(yearNode);
   }
-  if (groups.has("")) {
-    tree.push({
-      name: "Sans période", path: "@none", virtual: true, count: 0, _open: vopen("@none"),
-      children: groups.get("").sort((a, b) => naturalCompare(a.name, b.name)).map((n) => entry(n.name, n)),
-    });
-  }
+  /* Les dossiers sans période ne sont pas listés dans l'onglet Chrono
+     (ils restent accessibles via l'onglet Alpha). */
   return tree;
 }
 
@@ -544,7 +540,7 @@ function revealInTree(rel) {
   }
   if (state.sortMode === "chrono") {
     const p = effectivePeriod(rel);
-    const yearNode = /^\d{4}/.test(p) ? findNode(state.viewTree, "@year:" + p.slice(0, 4)) : findNode(state.viewTree, "@none");
+    const yearNode = /^\d{4}/.test(p) ? findNode(state.viewTree, "@year:" + p.slice(0, 4)) : null;
     if (yearNode) setNodeOpen(yearNode, true);
   }
   renderTree();
