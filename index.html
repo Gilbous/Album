@@ -4,15 +4,14 @@
 <meta charset="utf-8">
 <title>Album</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header id="topbar">
   <div class="root-bar">
-    <input id="rootInput" type="text" placeholder="Chemin du dossier racine (ex: C:\Users\moi\Photos)" spellcheck="false">
-    <button id="openBtn" title="Ouvrir ce dossier">Ouvrir</button>
-    <button id="browseBtn" title="Choisir le dossier racine via une boîte de dialogue">Parcourir…</button>
-    <button id="lastRootBtn" title="Rouvrir le dernier dossier utilisé" hidden>Dernier dossier</button>
+    <button id="pickBtn" class="primary">Choisir le dossier racine…</button>
+    <span id="rootInfo"></span>
+    <span style="flex:1"></span>
     <button id="helpBtn" title="Modes de navigation (clavier)">?</button>
   </div>
   <div class="filter-bar">
@@ -47,8 +46,8 @@
       <input id="tagInput" type="text" placeholder="ajouter un tag…" spellcheck="false">
       <button id="tagAddBtn">+</button>
       <span class="period-label">Période :</span>
-      <select class="period-year" title="Année"></select>
-      <select class="period-month" title="Mois"></select>
+      <select class="dir-period-year" title="Année du dossier"></select>
+      <select class="dir-period-month" title="Mois du dossier"></select>
     </div>
     <div id="grid"></div>
     <p id="emptyMsg" hidden>Aucune image dans ce dossier.</p>
@@ -82,6 +81,6 @@
   </div>
 </div>
 
-<script src="/static/app.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

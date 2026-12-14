@@ -27,8 +27,8 @@ body {
   background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
-.root-bar { display: flex; gap: 8px; }
-.root-bar input { flex: 1; }
+.root-bar { display: flex; gap: 8px; align-items: center; }
+#rootInfo { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filter-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .filter-bar input { flex: 1; min-width: 160px; }
 #filterCount { color: var(--muted); white-space: nowrap; }
@@ -48,10 +48,11 @@ input, button, select {
   padding: 6px 10px;
   font-size: 14px;
 }
-.period-label { color: var(--muted); white-space: nowrap; }
-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 button { cursor: pointer; }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
 button:hover { border-color: var(--accent); }
+input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.period-label { color: var(--muted); white-space: nowrap; }
 
 #main { display: flex; flex: 1; min-height: 0; }
 

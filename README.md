@@ -1,45 +1,50 @@
 # Album
 
 Application de visualisation de photos **100 % locale**, basée sur l'organisation
-des répertoires. Aucun accès extérieur : un petit serveur Python (bibliothèque
-standard uniquement) écoute sur `127.0.0.1` et sert une interface web.
+des répertoires — **fichiers statiques uniquement, sans serveur, sans installation**.
+Aucune donnée n'est envoyée sur le réseau.
 
 ## Lancement
 
-```bash
-python3 album.py [port]   # port 8000 par défaut
+Ouvrez **`index.html`** avec **Chrome, Edge ou Opera** (l'API *File System Access*
+n'est pas supportée par Firefox/Safari) — par exemple en double-cliquant sur
+**`Album.bat`** sous Windows. Tous les fichiers doivent rester ensemble :
+
+```
+Album/
+├── index.html
+├── app.js
+├── style.css
+└── Album.bat
 ```
 
-Sous Windows, double-cliquer sur **`Album.bat`** lance le serveur et ouvre
-directement le navigateur sur <http://127.0.0.1:8000/> (port personnalisable :
-`Album.bat 9000`).
-
-Puis ouvrir <http://127.0.0.1:8000/> dans un navigateur.
+Cliquez ensuite sur **« Choisir le dossier racine… »** et autorisez l'accès en
+lecture/écriture. Le dossier est mémorisé entre les sessions (bouton
+« Réouvrir le dernier dossier » proposé au démarrage).
 
 ## Fonctionnalités
 
-- Choix d'un dossier racine, avec rappel du dernier dossier ouvert.
 - Scan récursif des sous-dossiers ; arborescence dans le panneau gauche,
   repliée par défaut (`>` pour ouvrir une branche, boutons « Tout déplier » /
-  « Tout replier »).
+  « Tout replier »), avec le nombre de photos de chaque dossier entre parenthèses.
+  Poignée pour redimensionner le panneau.
 - Clic sur un dossier : vignettes des images affichées à droite, **5 par ligne**,
-  mises en cache (dossier caché `.album_cache/` à la racine) ; bouton
-  « Régénérer les vignettes » pour vider le cache du dossier courant.
+  en conservant les proportions (pas de rognage), triées par ordre alphabétique
+  naturel (`2-12 < 2-13 < 2-129 < 2-130`). Les vignettes sont mises en cache
+  (IndexedDB) ; bouton « Régénérer les vignettes » pour vider le cache du dossier
+  courant.
 - Clic sur une vignette :
   - si le nom de l'image correspond à un dossier scanné → ouverture de ce
-    sous-dossier (`Page Up` pour revenir en arrière) ;
-  - sinon → image en plein écran (`Échap` pour revenir, `Home` lance le
-    diaporama, `End` l'interrompt).
-- Clavier : flèches pour naviguer, `Entrée` pour « cliquer », `Ctrl+←` pour
-  revenir à l'étape précédente.
-- Tags sur les dossiers, barre de filtre par tag ; les tags sont stockés dans
-  `.album_tags.json` à la base du répertoire scanné.
-
-## Structure
-
-```
-album.py            serveur HTTP (stdlib uniquement)
-static/index.html   interface
-static/app.js       logique cliente (arborescence, vignettes, clavier, tags)
-static/style.css    mise en page
-```
+    sous-dossier, l'arborescence se positionne dessus (`Page Up` pour revenir) ;
+  - sinon → image en plein écran (`Échap` pour revenir, `Home` lance le diaporama
+    — badge « ▶ DIAPORAMA » en haut à droite —, `End` l'interrompt).
+- Clavier : flèches pour déplacer la sélection (l'écran suit), `Entrée` pour
+  « cliquer », `Ctrl+←` pour revenir à l'étape précédente. Bouton « ? » : popup
+  des modes de navigation.
+- Tags de dossiers (hérités par défaut par les sous-répertoires, modifiables
+  localement), barre de filtre à deux zones : boutons des tags existants
+  (combinaison « ou ») + saisie libre, bouton « Rafraîchir ».
+- **Période** (année + mois) renseignée manuellement par dossier — zone présente
+  sur le filtre et sur le panneau du répertoire, laissée vierge tant qu'elle
+  n'est pas renseignée.
+- Tags et périodes stockés dans **`.album_tags.json`** à la base du répertoire choisi.
