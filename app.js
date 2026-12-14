@@ -31,6 +31,7 @@ const state = {
   fsIndex: null,
   slideTimer: null,
   thumbURLs: [],
+  scanning: false,
 };
 
 /* ---------- IndexedDB (dossier racine + cache vignettes) ---------- */
@@ -151,6 +152,7 @@ async function restoreRoot() {
    qu'une seule fois (images comptées dans la même passe que les sous-dossiers). */
 
 async function scanRoot() {
+  state.scanning = true;
   state.dirHandles = new Map([["", state.root]]);
   state.tree = [];
   let pending = false;
@@ -163,6 +165,7 @@ async function scanRoot() {
     requestAnimationFrame(() => { pending = false; renderTree(); });
   };
   await walkDir(state.root, "", state.tree, onNode);
+  state.scanning = false;
   renderTree();
 }
 
@@ -382,7 +385,7 @@ function findDirByName(name) {
 }
 
 function collectVisible(nodes, ancestorVisible) {
-  const filtering = filterTerms().length > 0 || state.filterTags.size > 0 || !!(state.periodYear || state.periodMonth);
+  const filtering = isFiltering();
   const result = [];
   for (const n of nodes) {
     const selfVisible = ancestorVisible || dirMatchesFilter(n.path);
@@ -398,13 +401,24 @@ function esc(s) {
   }[c]));
 }
 
+function isFiltering() {
+  return filterTerms().length > 0 || state.filterTags.size > 0 || !!(state.periodYear || state.periodMonth);
+}
+
 function renderTree() {
   const container = $("tree");
-  const { items, filtering } = collectVisible(state.tree, false);
+  const filtering = isFiltering();
+  const { items } = collectVisible(state.tree, false);
   if (!items.length) {
-    container.innerHTML = state.root
-      ? '<p style="color:var(--muted)">Aucun dossier ne correspond au filtre.</p>'
-      : '<p style="color:var(--muted)">Choisissez un dossier racine.</p>';
+    if (!state.root) {
+      container.innerHTML = '<p style="color:var(--muted)">Choisissez un dossier racine.</p>';
+    } else if (state.scanning) {
+      container.innerHTML = '<p style="color:var(--muted)">Scan en cours…</p>';
+    } else if (filtering) {
+      container.innerHTML = '<p style="color:var(--muted)">Aucun dossier ne correspond au filtre.</p>';
+    } else {
+      container.innerHTML = '<p style="color:var(--muted)">Aucun sous-dossier dans la racine.</p>';
+    }
     $("filterCount").textContent = "";
     return;
   }
