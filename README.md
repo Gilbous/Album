@@ -10,6 +10,10 @@ standard uniquement) écoute sur `127.0.0.1` et sert une interface web.
 python3 album.py [port]   # port 8000 par défaut
 ```
 
+Sous Windows, double-cliquer sur **`Album.bat`** lance le serveur et ouvre
+directement le navigateur sur <http://127.0.0.1:8000/> (port personnalisable :
+`Album.bat 9000`).
+
 Puis ouvrir <http://127.0.0.1:8000/> dans un navigateur.
 
 ## Fonctionnalités
