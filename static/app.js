@@ -43,6 +43,7 @@ async function openRoot(root) {
   localStorage.setItem(LAST_ROOT_KEY, state.root);
   $("lastRootBtn").hidden = false;
   state.tags = await api("/api/tags?root=" + enc(state.root));
+  renderFilterList();
   renderTree();
   await selectDir("", false);
 }
@@ -77,10 +78,37 @@ function filterTerms() {
   return state.filter.toLowerCase().split(/[,\s]+/).filter(Boolean);
 }
 
+function parentRel(rel) {
+  const parts = rel.split("/");
+  parts.pop();
+  return parts.join("/");
+}
+
+/* Tags effectifs d'un dossier : son entrée propre si elle existe,
+   sinon hérités du parent le plus proche (héritage par défaut). */
+function effectiveTags(rel) {
+  let cur = rel;
+  for (;;) {
+    if (Object.prototype.hasOwnProperty.call(state.tags, cur)) return state.tags[cur];
+    if (!cur) return [];
+    cur = parentRel(cur);
+  }
+}
+
+function allTags() {
+  const set = new Set();
+  Object.values(state.tags).forEach((list) => list.forEach((t) => set.add(t)));
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+
+function renderFilterList() {
+  $("tagList").innerHTML = allTags().map((t) => '<option value="' + esc(t) + '">').join("");
+}
+
 function dirMatchesFilter(rel) {
   const terms = filterTerms();
   if (!terms.length) return true;
-  const tags = (state.tags[rel] || []).map((t) => t.toLowerCase());
+  const tags = effectiveTags(rel).map((t) => t.toLowerCase());
   return terms.some((term) => tags.some((t) => t.includes(term)));
 }
 
@@ -118,12 +146,13 @@ function renderNodes(items, filtering, counter) {
   let out = "";
   for (const item of items) {
     const n = item.node;
-    const tags = state.tags[n.path] || [];
+    const tags = effectiveTags(n.path);
     const open = filtering || n._open;
     const hasChildren = n.children.length > 0;
     out += '<li><div class="node-row' + (n.path === state.currentDir ? " current" : "") + '">';
     out += '<span class="toggle' + (open ? " open" : "") + (hasChildren ? "" : " empty") + '" data-path="' + esc(n.path) + '">&gt;</span>';
     out += '<span class="node-name" data-path="' + esc(n.path) + '" title="' + esc(n.path) + '">' + esc(n.name) + "</span>";
+    out += '<span class="node-count">(' + n.count + ")</span>";
     if (tags.length) out += '<span class="node-tags">' + esc(tags.join(", ")) + "</span>";
     out += "</div>";
     if (open && item.children.length) {
@@ -277,6 +306,7 @@ function startSlideshow() {
   if (!state.images.length) return;
   if (state.fsIndex === null) openFullscreen(state.focus || 0);
   state.slideTimer = setInterval(() => fsStep(1), SLIDE_INTERVAL);
+  $("slideBadge").hidden = false;
 }
 
 function stopSlideshow() {
@@ -284,6 +314,7 @@ function stopSlideshow() {
     clearInterval(state.slideTimer);
     state.slideTimer = null;
   }
+  $("slideBadge").hidden = true;
 }
 
 /* ---------- navigation arriere ---------- */
@@ -304,7 +335,7 @@ function back() {
 function renderTagPanel() {
   const chips = $("tagChips");
   chips.innerHTML = "";
-  const tags = state.tags[state.currentDir] || [];
+  const tags = effectiveTags(state.currentDir);
   for (const t of tags) {
     const chip = document.createElement("span");
     chip.className = "chip";
@@ -319,6 +350,8 @@ function renderTagPanel() {
 }
 
 async function updateTags(tags) {
+  /* Ecrit une entrée explicite pour ce dossier : les tags effectifs
+     (hérités compris) servent de base, puis on applique la modification. */
   if (tags.length) state.tags[state.currentDir] = tags;
   else delete state.tags[state.currentDir];
   await api("/api/tags?root=" + enc(state.root), {
@@ -327,6 +360,7 @@ async function updateTags(tags) {
     body: JSON.stringify(state.tags),
   });
   renderTagPanel();
+  renderFilterList();
   renderTree();
 }
 
@@ -334,7 +368,7 @@ async function addTag() {
   const input = $("tagInput");
   const value = input.value.trim();
   if (!value) return;
-  const tags = state.tags[state.currentDir] || [];
+  const tags = effectiveTags(state.currentDir).slice();
   if (!tags.includes(value)) tags.push(value);
   input.value = "";
   await updateTags(tags);
@@ -368,8 +402,8 @@ document.addEventListener("keydown", (e) => {
   switch (e.key) {
     case "ArrowLeft": e.preventDefault(); state.focus = Math.max(0, state.focus - 1); paintFocus(); break;
     case "ArrowRight": e.preventDefault(); state.focus = Math.min(state.images.length - 1, state.focus + 1); paintFocus(); break;
-    case "ArrowUp": e.preventDefault(); state.focus = Math.max(0, state.focus - 5); paintFocus(); break;
-    case "ArrowDown": e.preventDefault(); state.focus = Math.min(state.images.length - 1, state.focus + 5); paintFocus(); break;
+    case "ArrowUp": e.preventDefault(); $("content").scrollBy({ top: -240, behavior: "smooth" }); break;
+    case "ArrowDown": e.preventDefault(); $("content").scrollBy({ top: 240, behavior: "smooth" }); break;
     case "Enter": e.preventDefault(); openImage(state.focus); break;
     case "Home": e.preventDefault(); startSlideshow(); break;
     case "End": e.preventDefault(); stopSlideshow(); break;
@@ -394,6 +428,22 @@ $("collapseAllBtn").addEventListener("click", () => setAllOpen(false));
 $("regenBtn").addEventListener("click", () => regenerateThumbs().catch((e) => alert(e.message)));
 $("tagAddBtn").addEventListener("click", () => addTag().catch((e) => alert(e.message)));
 $("filterInput").addEventListener("input", (e) => { state.filter = e.target.value; renderTree(); });
+$("clearFilterBtn").addEventListener("click", () => {
+  $("filterInput").value = "";
+  state.filter = "";
+  renderTree();
+});
+$("exploreBtn").addEventListener("click", async () => {
+  if (!state.root) return;
+  try {
+    await api("/api/explore?root=" + enc(state.root) + "&dir=" + enc(state.currentDir), { method: "POST" });
+  } catch (e) {
+    alert(e.message);
+  }
+});
+$("helpBtn").addEventListener("click", () => { $("helpModal").hidden = false; });
+$("helpCloseBtn").addEventListener("click", () => { $("helpModal").hidden = true; });
+$("helpModal").addEventListener("click", (e) => { if (e.target === $("helpModal")) $("helpModal").hidden = true; });
 
 $("tree").addEventListener("click", (e) => {
   const toggle = e.target.closest(".toggle");

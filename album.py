@@ -10,6 +10,8 @@ import hashlib
 import json
 import mimetypes
 import os
+import re
+import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
@@ -26,13 +28,18 @@ def is_image(name):
     return os.path.splitext(name)[1].lower() in IMAGE_EXTS
 
 
+def natural_key(s):
+    """Tri naturel : 2-12 < 2-13 < ... < 2-129 < 2-130 < 2-131."""
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", s)]
+
+
 def scan_tree(root):
     """Renvoie l'arborescence des repertoires (les repertoires caches sont ignores)."""
     def walk(rel):
         absdir = os.path.join(root, rel) if rel else root
         nodes = []
         try:
-            entries = sorted(os.listdir(absdir), key=str.lower)
+            entries = sorted(os.listdir(absdir), key=natural_key)
         except OSError:
             entries = []
         for entry in entries:
@@ -41,9 +48,18 @@ def scan_tree(root):
             abspath = os.path.join(absdir, entry)
             if os.path.isdir(abspath):
                 child_rel = os.path.join(rel, entry) if rel else entry
+                child_abs = os.path.join(root, child_rel)
+                try:
+                    count = sum(
+                        1 for e in os.listdir(child_abs)
+                        if is_image(e) and os.path.isfile(os.path.join(child_abs, e))
+                    )
+                except OSError:
+                    count = 0
                 nodes.append({
                     "name": entry,
                     "path": child_rel,
+                    "count": count,
                     "children": walk(child_rel),
                 })
         return nodes
@@ -54,7 +70,7 @@ def scan_tree(root):
 def list_images(root, rel):
     absdir = os.path.join(root, rel) if rel else root
     try:
-        names = sorted(os.listdir(absdir), key=str.lower)
+        names = sorted(os.listdir(absdir), key=natural_key)
     except OSError:
         names = []
     return [n for n in names if is_image(n) and os.path.isfile(os.path.join(absdir, n))]
@@ -201,6 +217,14 @@ class AlbumHandler(BaseHTTPRequestHandler):
                     raise ValueError("format de tags invalide")
                 save_tags(root, data)
                 return self._send_json({"ok": True})
+            if path == "/api/explore":
+                root = self._get_root(qs)
+                rel = unquote(qs.get("dir", [""])[0])
+                target = safe_path(root, rel) if rel else root
+                if os.name != "nt":
+                    raise ValueError("ouverture de l'explorateur disponible sous Windows uniquement")
+                subprocess.Popen(["explorer.exe", target])
+                return self._send_json({"ok": True, "path": target})
             return self._send_error_json("route inconnue", 404)
         except ValueError as e:
             return self._send_error_json(str(e), 400)

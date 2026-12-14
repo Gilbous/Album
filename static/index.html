@@ -9,12 +9,16 @@
 <body>
 <header id="topbar">
   <div class="root-bar">
-    <input id="rootInput" type="text" placeholder="Chemin du dossier racine (ex: /home/ moi/photos)" spellcheck="false">
+    <input id="rootInput" type="text" placeholder="Chemin du dossier racine (ex: C:\Users\moi\Photos)" spellcheck="false">
     <button id="openBtn" title="Ouvrir ce dossier">Ouvrir</button>
+    <button id="exploreBtn" title="Ouvrir le dossier courant dans l'explorateur Windows">Explorateur</button>
     <button id="lastRootBtn" title="Rouvrir le dernier dossier utilisé" hidden>Dernier dossier</button>
+    <button id="helpBtn" title="Modes de navigation (clavier)">?</button>
   </div>
   <div class="filter-bar">
-    <input id="filterInput" type="text" placeholder="Filtrer par tag…" spellcheck="false">
+    <input id="filterInput" type="text" list="tagList" placeholder="Filtrer par tag…" spellcheck="false" autocomplete="off">
+    <datalist id="tagList"></datalist>
+    <button id="clearFilterBtn" title="Effacer la sélection">Effacer la sélection</button>
     <span id="filterCount"></span>
   </div>
 </header>
@@ -46,6 +50,28 @@
 <div id="fullscreen" hidden>
   <img id="fsImg" alt="">
   <div id="fsCaption"></div>
+</div>
+
+<div id="slideBadge" hidden>&#9654; DIAPORAMA</div>
+
+<div id="helpModal" hidden>
+  <div id="helpBox">
+    <h2>Modes de navigation <button id="helpCloseBtn" title="Fermer">×</button></h2>
+    <table>
+      <tr><th colspan="2">Page de vignettes</th></tr>
+      <tr><td>Flèche ← / →</td><td>Déplacer la sélection d'une vignette</td></tr>
+      <tr><td>Flèche ↑ / ↓</td><td>Faire défiler l'écran</td></tr>
+      <tr><td>Entrée</td><td>Ouvrir la vignette sélectionnée</td></tr>
+      <tr><td>Page Up ou Ctrl+←</td><td>Revenir au dossier précédent</td></tr>
+      <tr><td>Home / End</td><td>Lancer / interrompre le diaporama</td></tr>
+      <tr><th colspan="2">Plein écran</th></tr>
+      <tr><td>Flèche ← / →</td><td>Photo précédente / suivante</td></tr>
+      <tr><td>Entrée</td><td>« Cliquer » sur la photo</td></tr>
+      <tr><td>Échap</td><td>Revenir à la page des vignettes</td></tr>
+      <tr><td>Home / End</td><td>Lancer / interrompre le diaporama</td></tr>
+      <tr><td>Ctrl+←</td><td>Revenir à l'étape précédente</td></tr>
+    </table>
+  </div>
 </div>
 
 <script src="/static/app.js"></script>
