@@ -40,7 +40,7 @@ body {
 .tag-toggle:hover { border-color: var(--accent); }
 .tag-toggle.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 
-input, button {
+input, button, select {
   background: var(--panel2);
   color: var(--text);
   border: 1px solid var(--border);
@@ -48,6 +48,7 @@ input, button {
   padding: 6px 10px;
   font-size: 14px;
 }
+.period-label { color: var(--muted); white-space: nowrap; }
 input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 button { cursor: pointer; }
 button:hover { border-color: var(--accent); }

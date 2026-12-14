@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 
@@ -49,17 +50,24 @@ def scan_tree(root):
             if os.path.isdir(abspath):
                 child_rel = os.path.join(rel, entry) if rel else entry
                 child_abs = os.path.join(root, child_rel)
+                count = 0
+                periods = set()
                 try:
-                    count = sum(
-                        1 for e in os.listdir(child_abs)
-                        if is_image(e) and os.path.isfile(os.path.join(child_abs, e))
-                    )
+                    for e in os.listdir(child_abs):
+                        ep = os.path.join(child_abs, e)
+                        if is_image(e) and os.path.isfile(ep):
+                            count += 1
+                            try:
+                                periods.add(time.strftime("%Y-%m", time.localtime(os.path.getmtime(ep))))
+                            except OSError:
+                                pass
                 except OSError:
-                    count = 0
+                    pass
                 nodes.append({
                     "name": entry,
                     "path": child_rel,
                     "count": count,
+                    "periods": sorted(periods),
                     "children": walk(child_rel),
                 })
         return nodes
@@ -165,7 +173,11 @@ class AlbumHandler(BaseHTTPRequestHandler):
                 if not os.path.isdir(absdir):
                     raise ValueError("repertoire invalide")
                 images = [
-                    {"name": n, "stem": os.path.splitext(n)[0]}
+                    {
+                        "name": n,
+                        "stem": os.path.splitext(n)[0],
+                        "mtime": os.path.getmtime(os.path.join(absdir, n)),
+                    }
                     for n in list_images(root, rel)
                 ]
                 return self._send_json({"dir": rel, "images": images})

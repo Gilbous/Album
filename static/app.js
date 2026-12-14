@@ -9,6 +9,9 @@ const state = {
   tags: {},
   filter: "",
   filterTags: new Set(),
+  periodYear: "",
+  periodMonth: "",
+  view: [],
   focus: 0,
   fsIndex: null,
   slideTimer: null,
@@ -18,6 +21,8 @@ const $ = (id) => document.getElementById(id);
 const enc = encodeURIComponent;
 const LAST_ROOT_KEY = "album.lastRoot";
 const SLIDE_INTERVAL = 3000;
+const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+  "août", "septembre", "octobre", "novembre", "décembre"];
 
 async function api(path, options) {
   const res = await fetch(path, options);
@@ -45,6 +50,7 @@ async function openRoot(root) {
   $("lastRootBtn").hidden = false;
   state.tags = await api("/api/tags?root=" + enc(state.root));
   renderTagButtons();
+  renderPeriodSelectors();
   renderTree();
   await selectDir("", false);
 }
@@ -120,13 +126,73 @@ function renderTagButtons() {
 }
 
 /* Filtre = boutons de tags (combinaison « ou ») ET saisie libre
-   (répertoires ayant un tag contenant le texte saisi). */
+   (répertoires ayant un tag contenant le texte saisi) ET période. */
 function dirMatchesFilter(rel) {
   const tags = effectiveTags(rel);
   if (state.filterTags.size && !tags.some((t) => state.filterTags.has(t))) return false;
   const terms = filterTerms();
   if (terms.length && !terms.some((term) => tags.some((t) => t.toLowerCase().includes(term)))) return false;
+  if (state.periodYear || state.periodMonth) {
+    const node = findNode(state.tree, rel);
+    const periods = node && node.periods ? node.periods : [];
+    const ok = periods.some((p) =>
+      (!state.periodYear || p.startsWith(state.periodYear)) &&
+      (!state.periodMonth || p.endsWith("-" + state.periodMonth)));
+    if (!ok) return false;
+  }
   return true;
+}
+
+/* ---------- période ---------- */
+
+function imagePeriod(img) {
+  const d = new Date(img.mtime * 1000);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+}
+
+function periodMatches(img) {
+  if (!state.periodYear && !state.periodMonth) return true;
+  const p = imagePeriod(img);
+  return (!state.periodYear || p.startsWith(state.periodYear)) &&
+    (!state.periodMonth || p.endsWith("-" + state.periodMonth));
+}
+
+function applyPeriod() {
+  state.view = state.images.filter(periodMatches);
+  state.focus = 0;
+  renderGrid();
+}
+
+function collectYears() {
+  const years = new Set();
+  const walk = (nodes) => nodes.forEach((n) => {
+    (n.periods || []).forEach((p) => years.add(p.slice(0, 4)));
+    walk(n.children);
+  });
+  walk(state.tree);
+  return [...years].sort().reverse();
+}
+
+function renderPeriodSelectors() {
+  document.querySelectorAll("select.period-year").forEach((sel) => {
+    sel.innerHTML = '<option value="">Année</option>' +
+      collectYears().map((y) => '<option value="' + y + '"' + (y === state.periodYear ? " selected" : "") + ">" + y + "</option>").join("");
+  });
+  document.querySelectorAll("select.period-month").forEach((sel) => {
+    sel.innerHTML = '<option value="">Mois</option>' +
+      MONTHS.map((m, i) => {
+        const v = String(i + 1).padStart(2, "0");
+        return '<option value="' + v + '"' + (v === state.periodMonth ? " selected" : "") + ">" + m + "</option>";
+      }).join("");
+  });
+}
+
+function onPeriodChange() {
+  state.periodYear = document.querySelector("select.period-year").value;
+  state.periodMonth = document.querySelector("select.period-month").value;
+  renderPeriodSelectors();
+  applyPeriod();
+  renderTree();
 }
 
 function collectVisible(nodes, ancestorVisible) {
@@ -204,7 +270,7 @@ async function selectDir(rel, pushHistory = true) {
   const data = await api("/api/images?root=" + enc(state.root) + "&dir=" + enc(rel));
   state.images = data.images;
   $("dirTitle").textContent = rel ? "/" + rel : "/ (racine)";
-  renderGrid();
+  applyPeriod();
   renderTagPanel();
   revealInTree(rel);
 }
@@ -224,9 +290,9 @@ function revealInTree(rel) {
 
 function renderGrid() {
   const grid = $("grid");
-  $("emptyMsg").hidden = state.images.length > 0;
+  $("emptyMsg").hidden = state.view.length > 0;
   grid.innerHTML = "";
-  state.images.forEach((img, i) => {
+  state.view.forEach((img, i) => {
     const cell = document.createElement("button");
     cell.className = "cell" + (i === state.focus ? " focused" : "");
     cell.dataset.index = i;
@@ -299,7 +365,7 @@ async function regenerateThumbs() {
 /* ---------- clic vignette / plein ecran ---------- */
 
 function openImage(i) {
-  const img = state.images[i];
+  const img = state.view[i];
   if (!img) return;
   const target = findDirByName(img.stem);
   if (target) {
@@ -321,16 +387,16 @@ function closeFullscreen() {
 }
 
 function renderFullscreen() {
-  const img = state.images[state.fsIndex];
+  const img = state.view[state.fsIndex];
   if (!img) return;
   const path = absPath(state.currentDir, img.name);
   $("fsImg").src = "/api/img?root=" + enc(state.root) + "&path=" + enc(path);
-  $("fsCaption").textContent = img.name + "  (" + (state.fsIndex + 1) + "/" + state.images.length + ")";
+  $("fsCaption").textContent = img.name + "  (" + (state.fsIndex + 1) + "/" + state.view.length + ")";
 }
 
 function fsStep(delta) {
-  if (state.fsIndex === null || !state.images.length) return;
-  state.fsIndex = (state.fsIndex + delta + state.images.length) % state.images.length;
+  if (state.fsIndex === null || !state.view.length) return;
+  state.fsIndex = (state.fsIndex + delta + state.view.length) % state.view.length;
   renderFullscreen();
 }
 
@@ -338,7 +404,7 @@ function fsStep(delta) {
 
 function startSlideshow() {
   stopSlideshow();
-  if (!state.images.length) return;
+  if (!state.view.length) return;
   if (state.fsIndex === null) openFullscreen(state.focus || 0);
   state.slideTimer = setInterval(() => fsStep(1), SLIDE_INTERVAL);
   $("slideBadge").hidden = false;
@@ -433,12 +499,12 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (!state.images.length) return;
+  if (!state.view.length) return;
   switch (e.key) {
     case "ArrowLeft": e.preventDefault(); state.focus = Math.max(0, state.focus - 1); paintFocus(); scrollFocusIntoView(); break;
-    case "ArrowRight": e.preventDefault(); state.focus = Math.min(state.images.length - 1, state.focus + 1); paintFocus(); scrollFocusIntoView(); break;
-    case "ArrowUp": e.preventDefault(); $("content").scrollBy({ top: -240, behavior: "smooth" }); break;
-    case "ArrowDown": e.preventDefault(); $("content").scrollBy({ top: 240, behavior: "smooth" }); break;
+    case "ArrowRight": e.preventDefault(); state.focus = Math.min(state.view.length - 1, state.focus + 1); paintFocus(); scrollFocusIntoView(); break;
+    case "ArrowUp": e.preventDefault(); state.focus = Math.max(0, state.focus - 5); paintFocus(); scrollFocusIntoView(); break;
+    case "ArrowDown": e.preventDefault(); state.focus = Math.min(state.view.length - 1, state.focus + 5); paintFocus(); scrollFocusIntoView(); break;
     case "Enter": e.preventDefault(); openImage(state.focus); break;
     case "Home": e.preventDefault(); startSlideshow(); break;
     case "End": e.preventDefault(); stopSlideshow(); break;
@@ -467,9 +533,25 @@ $("clearFilterBtn").addEventListener("click", () => {
   $("filterInput").value = "";
   state.filter = "";
   state.filterTags.clear();
+  state.periodYear = "";
+  state.periodMonth = "";
   renderTagButtons();
+  renderPeriodSelectors();
+  applyPeriod();
   renderTree();
 });
+$("refreshTagsBtn").addEventListener("click", async () => {
+  if (!state.root) return;
+  try {
+    state.tags = await api("/api/tags?root=" + enc(state.root));
+    renderTagButtons();
+    renderTree();
+  } catch (e) {
+    alert(e.message);
+  }
+});
+document.querySelectorAll("select.period-year").forEach((sel) => sel.addEventListener("change", onPeriodChange));
+document.querySelectorAll("select.period-month").forEach((sel) => sel.addEventListener("change", onPeriodChange));
 $("browseBtn").addEventListener("click", async () => {
   try {
     const res = await api("/api/pickfolder", { method: "POST" });

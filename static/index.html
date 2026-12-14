@@ -17,8 +17,12 @@
   </div>
   <div class="filter-bar">
     <div id="tagButtons" title="Tags existants (cliquer pour filtrer, combinaison « ou »)"></div>
+    <span class="period-label">Période :</span>
+    <select class="period-year" title="Année"></select>
+    <select class="period-month" title="Mois"></select>
     <input id="filterInput" type="text" placeholder="tag contenant…" spellcheck="false" autocomplete="off">
     <button id="clearFilterBtn" title="Effacer la sélection">Effacer la sélection</button>
+    <button id="refreshTagsBtn" title="Recharger la liste des tags depuis le fichier">Rafraîchir</button>
     <span id="filterCount"></span>
   </div>
 </header>
@@ -42,6 +46,9 @@
       <span id="tagChips"></span>
       <input id="tagInput" type="text" placeholder="ajouter un tag…" spellcheck="false">
       <button id="tagAddBtn">+</button>
+      <span class="period-label">Période :</span>
+      <select class="period-year" title="Année"></select>
+      <select class="period-month" title="Mois"></select>
     </div>
     <div id="grid"></div>
     <p id="emptyMsg" hidden>Aucune image dans ce dossier.</p>
@@ -61,7 +68,7 @@
     <table>
       <tr><th colspan="2">Page de vignettes</th></tr>
       <tr><td>Flèche ← / →</td><td>Déplacer la sélection d'une vignette</td></tr>
-      <tr><td>Flèche ↑ / ↓</td><td>Faire défiler l'écran</td></tr>
+      <tr><td>Flèche ↑ / ↓</td><td>Déplacer la sélection d'une ligne (l'écran suit)</td></tr>
       <tr><td>Entrée</td><td>Ouvrir la vignette sélectionnée</td></tr>
       <tr><td>Page Up ou Ctrl+←</td><td>Revenir au dossier précédent</td></tr>
       <tr><td>Home / End</td><td>Lancer / interrompre le diaporama</td></tr>
