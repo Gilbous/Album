@@ -154,7 +154,6 @@ async function restoreRoot() {
 async function scanRoot() {
   state.scanning = true;
   state.dirHandles = new Map([["", state.root]]);
-  state.tree = [];
   let pending = false;
   let count = 0;
   const onNode = () => {
@@ -164,33 +163,32 @@ async function scanRoot() {
     pending = true;
     requestAnimationFrame(() => { pending = false; renderTree(); });
   };
-  await walkDir(state.root, "", state.tree, onNode);
+  const rootNode = { name: "", path: "", count: 0, children: [] };
+  state.tree = rootNode.children;
+  await walkDir(state.root, rootNode, onNode);
   state.scanning = false;
   renderTree();
 }
 
-async function walkDir(handle, path, siblings, onNode) {
+/* Remplit `node` (déjà accroché à son parent) : chaque sous-dossier y est
+   poussé dès sa découverte, même s'il ne contient aucune photo. */
+async function walkDir(handle, node, onNode) {
   const entries = [];
   for await (const e of handle.entries()) entries.push(e);
   entries.sort((a, b) => naturalCompare(a[0], b[0]));
-  let count = 0;
-  const subdirs = [];
   for (const [name, h] of entries) {
     if (name.startsWith(".")) continue;
-    if (h.kind === "file") { if (isImageName(name)) count++; }
-    else subdirs.push([name, h]);
+    if (h.kind === "file") {
+      if (isImageName(name)) node.count++;
+    } else {
+      const childPath = node.path ? node.path + "/" + name : name;
+      const child = { name, path: childPath, count: 0, children: [] };
+      node.children.push(child);
+      state.dirHandles.set(childPath, h);
+      onNode();
+      await walkDir(h, child, onNode);
+    }
   }
-  const node = { name: path ? path.split("/").pop() : "", path, count, children: [] };
-  if (path) {
-    siblings.push(node);
-    state.dirHandles.set(path, handle);
-    onNode();
-  }
-  for (const [, h] of subdirs) {
-    const childPath = path ? path + "/" + h.name : h.name;
-    await walkDir(h, childPath, node.children, onNode);
-  }
-  return node;
 }
 
 /* Les vignettes ne sont générées qu'à l'accès au dossier : on ne récupère
