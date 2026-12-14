@@ -34,6 +34,7 @@ const state = {
   scanning: false,
   sortMode: "alpha",
   viewTree: [],
+  virtualOpen: {},
 };
 
 /* ---------- IndexedDB (dossier racine + cache vignettes) ---------- */
@@ -406,21 +407,23 @@ function collectVisible(nodes, ancestorVisible) {
 /* Onglet Chrono : arborescence Année -> mois -> dossiers.
    Chaque dossier est rangé sous la période effective de son groupe le plus
    haut (sinon les périodes héritées dupliqueraient les entrées). */
+/* Règle de regroupement : un dossier n'est racine de groupe que si c'est un
+   sous-dossier direct de la racine OU si sa période effective diffère de celle
+   de son parent — ainsi chaque dossier n'apparaît qu'une seule fois. */
 function buildChronoTree() {
   const groups = new Map();
-  const walk = (nodes) => nodes.forEach((n) => {
+  const walk = (nodes, isRootLevel) => nodes.forEach((n) => {
     const p = effectivePeriod(n.path);
-    const pp = n.path ? effectivePeriod(parentRel(n.path)) : "";
-    let key = null;
-    if (/^\d{4}-\d{2}$/.test(p) && p !== pp) key = p;
-    else if (!p && !pp) key = "";
-    if (key !== null) {
+    const pp = isRootLevel ? null : effectivePeriod(parentRel(n.path));
+    if (isRootLevel || p !== pp) {
+      const key = /^\d{4}-\d{2}$/.test(p) ? p : "";
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(n);
     }
-    walk(n.children);
+    walk(n.children, false);
   });
-  walk(state.tree);
+  walk(state.tree, true);
+  const vopen = (path) => state.virtualOpen[path] !== false;
   const years = new Map();
   for (const [key, nodes] of groups) {
     if (!key) continue;
@@ -432,16 +435,16 @@ function buildChronoTree() {
   }
   const tree = [];
   for (const y of [...years.keys()].sort()) {
-    const yearNode = { name: y, path: "@year:" + y, virtual: true, count: 0, _open: true, children: [] };
+    const yearNode = { name: y, path: "@year:" + y, virtual: true, count: 0, _open: vopen("@year:" + y), children: [] };
     for (const m of [...years.get(y).keys()].sort()) {
-      const monthNode = { name: MONTHS[parseInt(m, 10) - 1] + " " + y, path: "@month:" + y + "-" + m, virtual: true, count: 0, _open: true, children: [] };
+      const monthNode = { name: MONTHS[parseInt(m, 10) - 1] + " " + y, path: "@month:" + y + "-" + m, virtual: true, count: 0, _open: vopen("@month:" + y + "-" + m), children: [] };
       monthNode.children = years.get(y).get(m).sort((a, b) => naturalCompare(a.name, b.name));
       yearNode.children.push(monthNode);
     }
     tree.push(yearNode);
   }
   if (groups.has("")) {
-    tree.push({ name: "Sans période", path: "@none", virtual: true, count: 0, _open: true, children: groups.get("").sort((a, b) => naturalCompare(a.name, b.name)) });
+    tree.push({ name: "Sans période", path: "@none", virtual: true, count: 0, _open: vopen("@none"), children: groups.get("").sort((a, b) => naturalCompare(a.name, b.name)) });
   }
   return tree;
 }
@@ -510,8 +513,13 @@ function renderNodes(items, filtering, counter) {
   return out;
 }
 
+function setNodeOpen(node, open) {
+  node._open = open;
+  if (node.virtual) state.virtualOpen[node.path] = open;
+}
+
 function setAllOpen(open) {
-  const walk = (nodes) => nodes.forEach((n) => { n._open = open; walk(n.children); });
+  const walk = (nodes) => nodes.forEach((n) => { setNodeOpen(n, open); walk(n.children); });
   walk(state.viewTree);
   renderTree();
 }
@@ -528,16 +536,16 @@ function revealInTree(rel) {
   let cur = rel;
   while (cur) {
     const n = findNode(state.tree, cur) || findNode(state.viewTree, cur);
-    if (n) n._open = true;
+    if (n) setNodeOpen(n, true);
     cur = parentRel(cur);
   }
   if (state.sortMode === "chrono") {
     const p = effectivePeriod(rel);
     const monthNode = /^\d{4}-\d{2}$/.test(p) ? findNode(state.viewTree, "@month:" + p) : findNode(state.viewTree, "@none");
     if (monthNode) {
-      monthNode._open = true;
+      setNodeOpen(monthNode, true);
       const yearNode = findNode(state.viewTree, "@year:" + p.slice(0, 4));
-      if (yearNode) yearNode._open = true;
+      if (yearNode) setNodeOpen(yearNode, true);
     }
   }
   renderTree();
@@ -841,7 +849,7 @@ $("tree").addEventListener("click", (e) => {
   const toggle = e.target.closest(".toggle");
   if (toggle && !toggle.classList.contains("empty")) {
     const node = findNode(state.viewTree, toggle.dataset.path);
-    if (node) { node._open = !node._open; renderTree(); }
+    if (node) { setNodeOpen(node, !node._open); renderTree(); }
     return;
   }
   const name = e.target.closest(".node-name");
