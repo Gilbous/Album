@@ -70,6 +70,9 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   background: var(--border);
 }
 #resizer:hover { background: var(--accent); }
+.tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+.tab { flex: 1; }
+.tab.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .tree-actions { display: flex; gap: 8px; margin-bottom: 8px; }
 .tree-actions button { flex: 1; }
 

@@ -27,8 +27,10 @@ lecture/écriture. Le dossier est mémorisé entre les sessions (bouton
 - Scan récursif des sous-dossiers ; arborescence dans le panneau gauche,
   repliée par défaut (`>` pour ouvrir une branche, boutons « Tout déplier » /
   « Tout replier »), avec le nombre de photos de chaque dossier entre parenthèses.
-  Bouton « Alpha ⇄ Chrono » pour trier les répertoires par ordre alphabétique
-  ou par période. Poignée pour redimensionner le panneau.
+  Deux onglets : **Alpha** (arborescence par ordre alphabétique naturel) et
+  **Chrono** (arborescence Année → mois → dossiers, selon la période effective
+  héritée). Les deux onglets tiennent compte des filtres actifs.
+  Poignée pour redimensionner le panneau.
 - Clic sur un dossier : vignettes des images affichées à droite, **5 par ligne**,
   en conservant les proportions (pas de rognage), triées par ordre alphabétique
   naturel (`2-12 < 2-13 < 2-129 < 2-130`). Les vignettes sont mises en cache

@@ -33,6 +33,7 @@ const state = {
   thumbURLs: [],
   scanning: false,
   sortMode: "alpha",
+  viewTree: [],
 };
 
 /* ---------- IndexedDB (dossier racine + cache vignettes) ---------- */
@@ -394,11 +395,55 @@ function findDirByName(name) {
 function collectVisible(nodes, ancestorVisible) {
   const result = [];
   for (const n of nodes) {
-    const selfVisible = ancestorVisible || dirMatchesFilter(n.path);
-    const children = collectVisible(n.children, selfVisible);
+    const selfMatch = !n.virtual && (ancestorVisible || dirMatchesFilter(n.path));
+    const children = collectVisible(n.children, ancestorVisible || selfMatch);
+    const selfVisible = n.virtual ? children.length > 0 : selfMatch;
     if (selfVisible || children.length) result.push({ node: n, selfVisible, children });
   }
   return result;
+}
+
+/* Onglet Chrono : arborescence Année -> mois -> dossiers.
+   Chaque dossier est rangé sous la période effective de son groupe le plus
+   haut (sinon les périodes héritées dupliqueraient les entrées). */
+function buildChronoTree() {
+  const groups = new Map();
+  const walk = (nodes) => nodes.forEach((n) => {
+    const p = effectivePeriod(n.path);
+    const pp = n.path ? effectivePeriod(parentRel(n.path)) : "";
+    let key = null;
+    if (/^\d{4}-\d{2}$/.test(p) && p !== pp) key = p;
+    else if (!p && !pp) key = "";
+    if (key !== null) {
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(n);
+    }
+    walk(n.children);
+  });
+  walk(state.tree);
+  const years = new Map();
+  for (const [key, nodes] of groups) {
+    if (!key) continue;
+    const y = key.slice(0, 4), m = key.slice(5, 7);
+    if (!years.has(y)) years.set(y, new Map());
+    const mm = years.get(y);
+    if (!mm.has(m)) mm.set(m, []);
+    mm.get(m).push(...nodes);
+  }
+  const tree = [];
+  for (const y of [...years.keys()].sort()) {
+    const yearNode = { name: y, path: "@year:" + y, virtual: true, count: 0, _open: true, children: [] };
+    for (const m of [...years.get(y).keys()].sort()) {
+      const monthNode = { name: MONTHS[parseInt(m, 10) - 1] + " " + y, path: "@month:" + y + "-" + m, virtual: true, count: 0, _open: true, children: [] };
+      monthNode.children = years.get(y).get(m).sort((a, b) => naturalCompare(a.name, b.name));
+      yearNode.children.push(monthNode);
+    }
+    tree.push(yearNode);
+  }
+  if (groups.has("")) {
+    tree.push({ name: "Sans période", path: "@none", virtual: true, count: 0, _open: true, children: groups.get("").sort((a, b) => naturalCompare(a.name, b.name)) });
+  }
+  return tree;
 }
 
 function esc(s) {
@@ -411,20 +456,9 @@ function isFiltering() {
   return filterTerms().length > 0 || state.filterTags.size > 0 || !!(state.periodYear || state.periodMonth);
 }
 
-/* Tri des niveaux de l'arborescence : Alpha (naturel) ou Chrono (période
-   effective, les dossiers sans période en dernier). */
+/* Tri alpha (naturel) des niveaux de l'arborescence. */
 function sortItems(items) {
-  const arr = items.slice();
-  if (state.sortMode === "chrono") {
-    arr.sort((a, b) => {
-      const pa = effectivePeriod(a.node.path) || "9999-99";
-      const pb = effectivePeriod(b.node.path) || "9999-99";
-      if (pa !== pb) return pa < pb ? -1 : 1;
-      return naturalCompare(a.node.name, b.node.name);
-    });
-  } else {
-    arr.sort((a, b) => naturalCompare(a.node.name, b.node.name));
-  }
+  const arr = items.slice().sort((a, b) => naturalCompare(a.node.name, b.node.name));
   arr.forEach((i) => sortItems(i.children));
   return arr;
 }
@@ -432,7 +466,9 @@ function sortItems(items) {
 function renderTree() {
   const container = $("tree");
   const filtering = isFiltering();
-  const items = sortItems(collectVisible(state.tree, false));
+  state.viewTree = state.sortMode === "chrono" ? buildChronoTree() : state.tree;
+  const visible = collectVisible(state.viewTree, false);
+  const items = state.sortMode === "chrono" ? visible : sortItems(visible);
   if (!items.length) {
     if (!state.root) {
       container.innerHTML = '<p style="color:var(--muted)">Choisissez un dossier racine.</p>';
@@ -462,7 +498,7 @@ function renderNodes(items, filtering, counter) {
     out += '<li><div class="node-row' + (n.path === state.currentDir ? " current" : "") + '">';
     out += '<span class="toggle' + (open ? " open" : "") + (hasChildren ? "" : " empty") + '" data-path="' + esc(n.path) + '">&gt;</span>';
     out += '<span class="node-name" data-path="' + esc(n.path) + '" title="' + esc(n.path) + '">' + esc(n.name) + "</span>";
-    out += '<span class="node-count">(' + n.count + ")</span>";
+    if (!n.virtual) out += '<span class="node-count">(' + n.count + ")</span>";
     if (tags.length) out += '<span class="node-tags">' + esc(tags.join(", ")) + "</span>";
     out += "</div>";
     if (open && item.children.length) {
@@ -476,7 +512,14 @@ function renderNodes(items, filtering, counter) {
 
 function setAllOpen(open) {
   const walk = (nodes) => nodes.forEach((n) => { n._open = open; walk(n.children); });
-  walk(state.tree);
+  walk(state.viewTree);
+  renderTree();
+}
+
+function setSortMode(mode) {
+  state.sortMode = mode;
+  $("tabAlpha").classList.toggle("active", mode === "alpha");
+  $("tabChrono").classList.toggle("active", mode === "chrono");
   renderTree();
 }
 
@@ -484,9 +527,18 @@ function setAllOpen(open) {
 function revealInTree(rel) {
   let cur = rel;
   while (cur) {
-    const n = findNode(state.tree, cur);
+    const n = findNode(state.tree, cur) || findNode(state.viewTree, cur);
     if (n) n._open = true;
     cur = parentRel(cur);
+  }
+  if (state.sortMode === "chrono") {
+    const p = effectivePeriod(rel);
+    const monthNode = /^\d{4}-\d{2}$/.test(p) ? findNode(state.viewTree, "@month:" + p) : findNode(state.viewTree, "@none");
+    if (monthNode) {
+      monthNode._open = true;
+      const yearNode = findNode(state.viewTree, "@year:" + p.slice(0, 4));
+      if (yearNode) yearNode._open = true;
+    }
   }
   renderTree();
   const el = document.querySelector(".node-row.current");
@@ -753,11 +805,8 @@ document.addEventListener("keydown", (e) => {
 $("pickBtn").addEventListener("click", pickRoot);
 $("expandAllBtn").addEventListener("click", () => setAllOpen(true));
 $("collapseAllBtn").addEventListener("click", () => setAllOpen(false));
-$("sortModeBtn").addEventListener("click", () => {
-  state.sortMode = state.sortMode === "alpha" ? "chrono" : "alpha";
-  $("sortModeLabel").textContent = state.sortMode === "alpha" ? "Alpha" : "Chrono";
-  renderTree();
-});
+$("tabAlpha").addEventListener("click", () => setSortMode("alpha"));
+$("tabChrono").addEventListener("click", () => setSortMode("chrono"));
 $("regenBtn").addEventListener("click", () => regenerateThumbs().catch((e) => alert(e.message)));
 $("tagAddBtn").addEventListener("click", () => addTag().catch((e) => alert(e.message)));
 $("filterInput").addEventListener("input", (e) => { state.filter = e.target.value; renderTree(); });
@@ -791,12 +840,15 @@ $("helpModal").addEventListener("click", (e) => { if (e.target === $("helpModal"
 $("tree").addEventListener("click", (e) => {
   const toggle = e.target.closest(".toggle");
   if (toggle && !toggle.classList.contains("empty")) {
-    const node = findNode(state.tree, toggle.dataset.path);
+    const node = findNode(state.viewTree, toggle.dataset.path);
     if (node) { node._open = !node._open; renderTree(); }
     return;
   }
   const name = e.target.closest(".node-name");
-  if (name) selectDir(name.dataset.path).catch((err) => alert(err.message));
+  if (name) {
+    const node = findNode(state.viewTree, name.dataset.path);
+    if (node && !node.virtual) selectDir(node.path).catch((err) => alert(err.message));
+  }
 });
 
 /* Poignée de redimensionnement du panneau gauche. */
