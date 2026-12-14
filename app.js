@@ -404,12 +404,11 @@ function collectVisible(nodes, ancestorVisible) {
   return result;
 }
 
-/* Onglet Chrono : arborescence Année -> mois -> dossiers.
-   Chaque dossier est rangé sous la période effective de son groupe le plus
-   haut (sinon les périodes héritées dupliqueraient les entrées). */
-/* Règle de regroupement : un dossier n'est racine de groupe que si c'est un
-   sous-dossier direct de la racine OU si sa période effective diffère de celle
-   de son parent — ainsi chaque dossier n'apparaît qu'une seule fois. */
+/* Onglet Chrono : arborescence Année -> « mois - nom du répertoire ».
+   Un dossier n'est listé que s'il est direct sous la racine OU si sa période
+   effective diffère de celle de son parent : chaque dossier n'apparaît qu'une
+   seule fois, et « Sans période » ne contient que les dossiers sans aucune
+   information de période. Le contenu d'un dossier se voit en y allant. */
 function buildChronoTree() {
   const groups = new Map();
   const walk = (nodes, isRootLevel) => nodes.forEach((n) => {
@@ -424,6 +423,7 @@ function buildChronoTree() {
   });
   walk(state.tree, true);
   const vopen = (path) => state.virtualOpen[path] !== false;
+  const entry = (label, n) => ({ name: label, path: n.path, count: n.count, children: [], _open: false });
   const years = new Map();
   for (const [key, nodes] of groups) {
     if (!key) continue;
@@ -437,14 +437,17 @@ function buildChronoTree() {
   for (const y of [...years.keys()].sort()) {
     const yearNode = { name: y, path: "@year:" + y, virtual: true, count: 0, _open: vopen("@year:" + y), children: [] };
     for (const m of [...years.get(y).keys()].sort()) {
-      const monthNode = { name: MONTHS[parseInt(m, 10) - 1] + " " + y, path: "@month:" + y + "-" + m, virtual: true, count: 0, _open: vopen("@month:" + y + "-" + m), children: [] };
-      monthNode.children = years.get(y).get(m).sort((a, b) => naturalCompare(a.name, b.name));
-      yearNode.children.push(monthNode);
+      for (const n of years.get(y).get(m).sort((a, b) => naturalCompare(a.name, b.name))) {
+        yearNode.children.push(entry(MONTHS[parseInt(m, 10) - 1] + " - " + n.name, n));
+      }
     }
     tree.push(yearNode);
   }
   if (groups.has("")) {
-    tree.push({ name: "Sans période", path: "@none", virtual: true, count: 0, _open: vopen("@none"), children: groups.get("").sort((a, b) => naturalCompare(a.name, b.name)) });
+    tree.push({
+      name: "Sans période", path: "@none", virtual: true, count: 0, _open: vopen("@none"),
+      children: groups.get("").sort((a, b) => naturalCompare(a.name, b.name)).map((n) => entry(n.name, n)),
+    });
   }
   return tree;
 }
@@ -541,12 +544,8 @@ function revealInTree(rel) {
   }
   if (state.sortMode === "chrono") {
     const p = effectivePeriod(rel);
-    const monthNode = /^\d{4}-\d{2}$/.test(p) ? findNode(state.viewTree, "@month:" + p) : findNode(state.viewTree, "@none");
-    if (monthNode) {
-      setNodeOpen(monthNode, true);
-      const yearNode = findNode(state.viewTree, "@year:" + p.slice(0, 4));
-      if (yearNode) setNodeOpen(yearNode, true);
-    }
+    const yearNode = /^\d{4}/.test(p) ? findNode(state.viewTree, "@year:" + p.slice(0, 4)) : findNode(state.viewTree, "@none");
+    if (yearNode) setNodeOpen(yearNode, true);
   }
   renderTree();
   const el = document.querySelector(".node-row.current");
