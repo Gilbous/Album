@@ -1,0 +1,418 @@
+"use strict";
+
+const state = {
+  root: null,
+  tree: [],
+  currentDir: "",
+  images: [],
+  history: [],
+  tags: {},
+  filter: "",
+  focus: 0,
+  fsIndex: null,
+  slideTimer: null,
+};
+
+const $ = (id) => document.getElementById(id);
+const enc = encodeURIComponent;
+const LAST_ROOT_KEY = "album.lastRoot";
+const SLIDE_INTERVAL = 3000;
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  if (!res.ok) {
+    let msg = res.statusText;
+    try { msg = (await res.json()).error || msg; } catch (e) { /* ignore */ }
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+function absPath(relDir, name) {
+  return (state.root + "/" + relDir).replace(/\/+$/, "") + "/" + name;
+}
+
+/* ---------- dossier racine ---------- */
+
+async function openRoot(root) {
+  const data = await api("/api/scan?root=" + enc(root));
+  state.root = data.root;
+  state.tree = data.tree;
+  state.history = [];
+  state.currentDir = "";
+  localStorage.setItem(LAST_ROOT_KEY, state.root);
+  $("lastRootBtn").hidden = false;
+  state.tags = await api("/api/tags?root=" + enc(state.root));
+  renderTree();
+  await selectDir("", false);
+}
+
+/* ---------- arborescence ---------- */
+
+function findNode(nodes, rel) {
+  for (const n of nodes) {
+    if (n.path === rel) return n;
+    const found = findNode(n.children, rel);
+    if (found) return found;
+  }
+  return null;
+}
+
+function findDirByName(name) {
+  const current = findNode(state.tree, state.currentDir);
+  if (current) {
+    const child = current.children.find((n) => n.name === name);
+    if (child) return child;
+  }
+  const queue = [...state.tree];
+  while (queue.length) {
+    const n = queue.shift();
+    if (n.name === name) return n;
+    queue.push(...n.children);
+  }
+  return null;
+}
+
+function filterTerms() {
+  return state.filter.toLowerCase().split(/[,\s]+/).filter(Boolean);
+}
+
+function dirMatchesFilter(rel) {
+  const terms = filterTerms();
+  if (!terms.length) return true;
+  const tags = (state.tags[rel] || []).map((t) => t.toLowerCase());
+  return terms.some((term) => tags.some((t) => t.includes(term)));
+}
+
+function collectVisible(nodes, ancestorVisible) {
+  const terms = filterTerms();
+  const result = [];
+  for (const n of nodes) {
+    const selfVisible = ancestorVisible || dirMatchesFilter(n.path);
+    const children = collectVisible(n.children, selfVisible);
+    if (selfVisible || children.length) {
+      result.push({ node: n, selfVisible, children });
+    }
+  }
+  return result;
+}
+
+function renderTree() {
+  const container = $("tree");
+  const filtering = filterTerms().length > 0;
+  const visible = collectVisible(state.tree, false);
+  if (!visible.length) {
+    container.innerHTML = filtering
+      ? '<p style="color:var(--muted)">Aucun dossier ne correspond au filtre.</p>'
+      : '<p style="color:var(--muted)">Ouvrez un dossier racine.</p>';
+    $("filterCount").textContent = "";
+    return;
+  }
+  let count = 0;
+  const html = renderNodes(visible, filtering, () => { count++; });
+  container.innerHTML = "<ul>" + html + "</ul>";
+  $("filterCount").textContent = filtering ? count + " dossier(s)" : "";
+}
+
+function renderNodes(items, filtering, counter) {
+  let out = "";
+  for (const item of items) {
+    const n = item.node;
+    const tags = state.tags[n.path] || [];
+    const open = filtering || n._open;
+    const hasChildren = n.children.length > 0;
+    out += '<li><div class="node-row' + (n.path === state.currentDir ? " current" : "") + '">';
+    out += '<span class="toggle' + (open ? " open" : "") + (hasChildren ? "" : " empty") + '" data-path="' + esc(n.path) + '">&gt;</span>';
+    out += '<span class="node-name" data-path="' + esc(n.path) + '" title="' + esc(n.path) + '">' + esc(n.name) + "</span>";
+    if (tags.length) out += '<span class="node-tags">' + esc(tags.join(", ")) + "</span>";
+    out += "</div>";
+    if (open && item.children.length) {
+      out += "<ul>" + renderNodes(item.children, filtering, counter) + "</ul>";
+    }
+    out += "</li>";
+    if (dirMatchesFilter(n.path)) counter();
+  }
+  return out;
+}
+
+function setAllOpen(open) {
+  const walk = (nodes) => nodes.forEach((n) => { n._open = open; walk(n.children); });
+  walk(state.tree);
+  renderTree();
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+
+/* ---------- vignettes ---------- */
+
+async function selectDir(rel, pushHistory = true) {
+  if (pushHistory && state.currentDir !== rel) state.history.push(state.currentDir);
+  state.currentDir = rel;
+  state.focus = 0;
+  closeFullscreen();
+  stopSlideshow();
+  const data = await api("/api/images?root=" + enc(state.root) + "&dir=" + enc(rel));
+  state.images = data.images;
+  $("dirTitle").textContent = rel ? "/" + rel : "/ (racine)";
+  renderGrid();
+  renderTagPanel();
+  renderTree();
+}
+
+function renderGrid() {
+  const grid = $("grid");
+  $("emptyMsg").hidden = state.images.length > 0;
+  grid.innerHTML = "";
+  state.images.forEach((img, i) => {
+    const cell = document.createElement("button");
+    cell.className = "cell" + (i === state.focus ? " focused" : "");
+    cell.dataset.index = i;
+    const isDir = !!findDirByName(img.stem);
+    const imgEl = document.createElement("img");
+    imgEl.alt = img.name;
+    imgEl.loading = "lazy";
+    attachThumb(imgEl, img, isDir);
+    const label = document.createElement("div");
+    label.className = "label";
+    label.innerHTML = (isDir ? '<span class="dirbadge">&#128193;</span> ' : "") + esc(img.name);
+    cell.appendChild(imgEl);
+    cell.appendChild(label);
+    cell.addEventListener("click", () => { state.focus = i; openImage(i); });
+    cell.addEventListener("focus", () => { state.focus = i; paintFocus(); });
+    grid.appendChild(cell);
+  });
+}
+
+function attachThumb(imgEl, img) {
+  const path = absPath(state.currentDir, img.name);
+  const cachedUrl = "/api/thumb?root=" + enc(state.root) + "&path=" + enc(path);
+  imgEl.dataset.done = "";
+  imgEl.src = cachedUrl;
+  imgEl.onerror = async () => {
+    if (imgEl.dataset.done === "gen") return;
+    imgEl.dataset.done = "gen";
+    try {
+      const original = "/api/img?root=" + enc(state.root) + "&path=" + enc(path);
+      const bitmap = await loadImage(original);
+      const max = 400;
+      const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+      imgEl.src = dataUrl;
+      fetch(cachedUrl, { method: "POST", body: dataUrl }).catch(() => {});
+    } catch (e) {
+      imgEl.dataset.done = "";
+    }
+  };
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = reject;
+    im.src = src;
+  });
+}
+
+function paintFocus() {
+  document.querySelectorAll(".cell").forEach((c, i) => c.classList.toggle("focused", i === state.focus));
+}
+
+async function regenerateThumbs() {
+  if (!state.root) return;
+  await fetch("/api/cache?root=" + enc(state.root) + "&dir=" + enc(state.currentDir), { method: "DELETE" });
+  renderGrid();
+}
+
+/* ---------- clic vignette / plein ecran ---------- */
+
+function openImage(i) {
+  const img = state.images[i];
+  if (!img) return;
+  const target = findDirByName(img.stem);
+  if (target) {
+    selectDir(target.path);
+  } else {
+    openFullscreen(i);
+  }
+}
+
+function openFullscreen(i) {
+  state.fsIndex = i;
+  $("fullscreen").hidden = false;
+  renderFullscreen();
+}
+
+function closeFullscreen() {
+  state.fsIndex = null;
+  $("fullscreen").hidden = true;
+}
+
+function renderFullscreen() {
+  const img = state.images[state.fsIndex];
+  if (!img) return;
+  const path = absPath(state.currentDir, img.name);
+  $("fsImg").src = "/api/img?root=" + enc(state.root) + "&path=" + enc(path);
+  $("fsCaption").textContent = img.name + "  (" + (state.fsIndex + 1) + "/" + state.images.length + ")";
+}
+
+function fsStep(delta) {
+  if (state.fsIndex === null || !state.images.length) return;
+  state.fsIndex = (state.fsIndex + delta + state.images.length) % state.images.length;
+  renderFullscreen();
+}
+
+/* ---------- diaporama ---------- */
+
+function startSlideshow() {
+  stopSlideshow();
+  if (!state.images.length) return;
+  if (state.fsIndex === null) openFullscreen(state.focus || 0);
+  state.slideTimer = setInterval(() => fsStep(1), SLIDE_INTERVAL);
+}
+
+function stopSlideshow() {
+  if (state.slideTimer) {
+    clearInterval(state.slideTimer);
+    state.slideTimer = null;
+  }
+}
+
+/* ---------- navigation arriere ---------- */
+
+function back() {
+  if (state.fsIndex !== null) {
+    closeFullscreen();
+    return;
+  }
+  if (state.history.length) {
+    const prev = state.history.pop();
+    selectDir(prev, false);
+  }
+}
+
+/* ---------- tags ---------- */
+
+function renderTagPanel() {
+  const chips = $("tagChips");
+  chips.innerHTML = "";
+  const tags = state.tags[state.currentDir] || [];
+  for (const t of tags) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = t + " ";
+    const del = document.createElement("button");
+    del.textContent = "×";
+    del.title = "Retirer ce tag";
+    del.addEventListener("click", () => updateTags(tags.filter((x) => x !== t)));
+    chip.appendChild(del);
+    chips.appendChild(chip);
+  }
+}
+
+async function updateTags(tags) {
+  if (tags.length) state.tags[state.currentDir] = tags;
+  else delete state.tags[state.currentDir];
+  await api("/api/tags?root=" + enc(state.root), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(state.tags),
+  });
+  renderTagPanel();
+  renderTree();
+}
+
+async function addTag() {
+  const input = $("tagInput");
+  const value = input.value.trim();
+  if (!value) return;
+  const tags = state.tags[state.currentDir] || [];
+  if (!tags.includes(value)) tags.push(value);
+  input.value = "";
+  await updateTags(tags);
+}
+
+/* ---------- clavier ---------- */
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") {
+    if (e.key === "Enter" && e.target.id === "tagInput") addTag();
+    return;
+  }
+  const ctrlLeft = e.ctrlKey && e.key === "ArrowLeft";
+  if (ctrlLeft || e.key === "PageUp") {
+    e.preventDefault();
+    back();
+    return;
+  }
+  if (state.fsIndex !== null) {
+    switch (e.key) {
+      case "Escape": e.preventDefault(); closeFullscreen(); break;
+      case "ArrowLeft": e.preventDefault(); stopSlideshow(); fsStep(-1); break;
+      case "ArrowRight": e.preventDefault(); stopSlideshow(); fsStep(1); break;
+      case "Home": e.preventDefault(); startSlideshow(); break;
+      case "End": e.preventDefault(); stopSlideshow(); break;
+      case "Enter": e.preventDefault(); openImage(state.fsIndex); break;
+    }
+    return;
+  }
+  if (!state.images.length) return;
+  switch (e.key) {
+    case "ArrowLeft": e.preventDefault(); state.focus = Math.max(0, state.focus - 1); paintFocus(); break;
+    case "ArrowRight": e.preventDefault(); state.focus = Math.min(state.images.length - 1, state.focus + 1); paintFocus(); break;
+    case "ArrowUp": e.preventDefault(); state.focus = Math.max(0, state.focus - 5); paintFocus(); break;
+    case "ArrowDown": e.preventDefault(); state.focus = Math.min(state.images.length - 1, state.focus + 5); paintFocus(); break;
+    case "Enter": e.preventDefault(); openImage(state.focus); break;
+    case "Home": e.preventDefault(); startSlideshow(); break;
+    case "End": e.preventDefault(); stopSlideshow(); break;
+  }
+});
+
+/* ---------- evenements ---------- */
+
+$("openBtn").addEventListener("click", () => {
+  const root = $("rootInput").value.trim();
+  if (root) openRoot(root).catch((e) => alert("Impossible d'ouvrir ce dossier : " + e.message));
+});
+$("rootInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("openBtn").click();
+});
+$("lastRootBtn").addEventListener("click", () => {
+  const last = localStorage.getItem(LAST_ROOT_KEY);
+  if (last) { $("rootInput").value = last; openRoot(last).catch((e) => alert(e.message)); }
+});
+$("expandAllBtn").addEventListener("click", () => setAllOpen(true));
+$("collapseAllBtn").addEventListener("click", () => setAllOpen(false));
+$("regenBtn").addEventListener("click", () => regenerateThumbs().catch((e) => alert(e.message)));
+$("tagAddBtn").addEventListener("click", () => addTag().catch((e) => alert(e.message)));
+$("filterInput").addEventListener("input", (e) => { state.filter = e.target.value; renderTree(); });
+
+$("tree").addEventListener("click", (e) => {
+  const toggle = e.target.closest(".toggle");
+  if (toggle && !toggle.classList.contains("empty")) {
+    const node = findNode(state.tree, toggle.dataset.path);
+    if (node) { node._open = !node._open; renderTree(); }
+    return;
+  }
+  const name = e.target.closest(".node-name");
+  if (name) selectDir(name.dataset.path).catch((err) => alert(err.message));
+});
+
+/* ---------- démarrage ---------- */
+
+(function init() {
+  const last = localStorage.getItem(LAST_ROOT_KEY);
+  if (last) {
+    $("rootInput").value = last;
+    $("lastRootBtn").hidden = false;
+  }
+  renderTree();
+})();

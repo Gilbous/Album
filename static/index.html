@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Album</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="root-bar">
+    <input id="rootInput" type="text" placeholder="Chemin du dossier racine (ex: /home/ moi/photos)" spellcheck="false">
+    <button id="openBtn" title="Ouvrir ce dossier">Ouvrir</button>
+    <button id="lastRootBtn" title="Rouvrir le dernier dossier utilisé" hidden>Dernier dossier</button>
+  </div>
+  <div class="filter-bar">
+    <input id="filterInput" type="text" placeholder="Filtrer par tag…" spellcheck="false">
+    <span id="filterCount"></span>
+  </div>
+</header>
+
+<div id="main">
+  <aside id="sidebar">
+    <div class="tree-actions">
+      <button id="expandAllBtn">Tout déplier</button>
+      <button id="collapseAllBtn">Tout replier</button>
+    </div>
+    <div id="tree"></div>
+  </aside>
+  <section id="content">
+    <div id="dirHeader">
+      <h1 id="dirTitle"></h1>
+      <button id="regenBtn" title="Forcer la régénération des vignettes (vide le cache de ce dossier)">Régénérer les vignettes</button>
+    </div>
+    <div id="tagPanel">
+      <span class="tag-label">Tags :</span>
+      <span id="tagChips"></span>
+      <input id="tagInput" type="text" placeholder="ajouter un tag…" spellcheck="false">
+      <button id="tagAddBtn">+</button>
+    </div>
+    <div id="grid"></div>
+    <p id="emptyMsg" hidden>Aucune image dans ce dossier.</p>
+  </section>
+</div>
+
+<div id="fullscreen" hidden>
+  <img id="fsImg" alt="">
+  <div id="fsCaption"></div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

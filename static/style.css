@@ -1,0 +1,124 @@
+:root {
+  --bg: #1e1f24;
+  --panel: #26272e;
+  --panel2: #2e2f37;
+  --border: #3a3b44;
+  --text: #e8e8ec;
+  --muted: #9a9ba6;
+  --accent: #5b8def;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#topbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.root-bar { display: flex; gap: 8px; }
+.root-bar input { flex: 1; }
+.filter-bar { display: flex; gap: 8px; align-items: center; }
+.filter-bar input { flex: 1; }
+#filterCount { color: var(--muted); white-space: nowrap; }
+
+input, button {
+  background: var(--panel2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 14px;
+}
+input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+
+#main { display: flex; flex: 1; min-height: 0; }
+
+#sidebar {
+  width: 300px;
+  min-width: 300px;
+  overflow-y: auto;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  padding: 8px;
+}
+.tree-actions { display: flex; gap: 8px; margin-bottom: 8px; }
+.tree-actions button { flex: 1; }
+
+#tree ul { list-style: none; margin: 0; padding-left: 16px; }
+#tree > ul { padding-left: 0; }
+#tree li { margin: 1px 0; }
+.node-row { display: flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 4px; }
+.node-row:hover { background: var(--panel2); }
+.node-row.current { background: var(--accent); color: #fff; }
+.toggle {
+  width: 18px; height: 18px;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; user-select: none; color: var(--muted);
+  transition: transform 0.1s;
+}
+.toggle.open { transform: rotate(90deg); color: var(--text); }
+.toggle.empty { visibility: hidden; }
+.node-name { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node-tags { color: var(--muted); font-size: 11px; margin-left: 4px; }
+
+#content { flex: 1; overflow-y: auto; padding: 12px 16px; }
+#dirHeader { display: flex; align-items: center; gap: 12px; }
+#dirTitle { font-size: 18px; margin: 0 0 10px; flex: 1; word-break: break-all; }
+
+#tagPanel {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 10px; margin-bottom: 12px;
+}
+.tag-label { color: var(--muted); }
+#tagChips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.chip {
+  background: var(--panel2); border: 1px solid var(--accent);
+  border-radius: 12px; padding: 2px 8px; font-size: 12px;
+}
+.chip button { border: none; background: none; color: var(--muted); padding: 0 0 0 4px; font-size: 12px; }
+#tagInput { width: 140px; padding: 4px 8px; font-size: 12px; }
+
+#grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+.cell {
+  background: var(--panel); border: 2px solid var(--border);
+  border-radius: 8px; overflow: hidden; cursor: pointer; padding: 0;
+  display: flex; flex-direction: column;
+}
+.cell:hover { border-color: var(--accent); }
+.cell.focused { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.cell img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; background: #000; }
+.cell .label {
+  padding: 4px 6px; font-size: 11px; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
+}
+.cell .label .dirbadge { color: var(--accent); }
+
+#emptyMsg { color: var(--muted); }
+
+#fullscreen {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.95);
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column; z-index: 100;
+}
+#fullscreen[hidden] { display: none; }
+#fsImg { max-width: 96vw; max-height: 88vh; object-fit: contain; }
+#fsCaption { color: #ccc; margin-top: 10px; font-size: 14px; }
