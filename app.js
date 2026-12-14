@@ -306,16 +306,14 @@ function dirMatchesFilter(rel) {
 
 /* ---------- périodes (manuelles, par dossier) ---------- */
 
-function periodYears() {
-  const years = new Set();
-  Object.values(state.periods).forEach((p) => { if (p) years.add(p.slice(0, 4)); });
-  return [...years].sort().reverse();
+/* Année : saisie libre, avec liste 1970-2050 proposée. Stockage interne en YYYY-MM. */
+function fillYearDatalists() {
+  let opts = "";
+  for (let y = 2050; y >= 1970; y--) opts += '<option value="' + y + '">';
+  $("filterYearList").innerHTML = opts;
+  $("dirYearList").innerHTML = opts;
 }
 
-function fillYearSelect(sel, value) {
-  sel.innerHTML = '<option value="">Année</option>' +
-    periodYears().map((y) => '<option value="' + y + '"' + (y === value ? " selected" : "") + ">" + y + "</option>").join("");
-}
 function fillMonthSelect(sel, value) {
   sel.innerHTML = '<option value="">Mois</option>' +
     MONTHS.map((m, i) => {
@@ -325,30 +323,29 @@ function fillMonthSelect(sel, value) {
 }
 
 function renderFilterPeriodSelectors() {
-  document.querySelectorAll("select.period-year").forEach((sel) => fillYearSelect(sel, state.periodYear));
+  document.querySelectorAll("input.period-year").forEach((el) => { el.value = state.periodYear; });
   document.querySelectorAll("select.period-month").forEach((sel) => fillMonthSelect(sel, state.periodMonth));
 }
 
 function renderDirPeriodSelectors() {
   const p = state.periods[state.currentDir] || "";
-  const y = p.slice(0, 4);
-  const m = p.slice(5, 7);
-  document.querySelectorAll("select.dir-period-year").forEach((sel) => fillYearSelect(sel, y));
+  const y = /^\d{4}/.test(p) ? p.slice(0, 4) : "";
+  const m = p.length >= 7 ? p.slice(5, 7) : "";
+  document.querySelectorAll("input.dir-period-year").forEach((el) => { el.value = y; });
   document.querySelectorAll("select.dir-period-month").forEach((sel) => fillMonthSelect(sel, m));
 }
 
 function onFilterPeriodChange() {
-  state.periodYear = document.querySelector("select.period-year").value;
+  state.periodYear = (document.querySelector("input.period-year").value || "").trim();
   state.periodMonth = document.querySelector("select.period-month").value;
   renderFilterPeriodSelectors();
   renderTree();
 }
 
 async function onDirPeriodChange() {
-  const y = document.querySelector("select.dir-period-year").value;
+  const y = (document.querySelector("input.dir-period-year").value || "").trim();
   const m = document.querySelector("select.dir-period-month").value;
-  if (y && m) state.periods[state.currentDir] = y + "-" + m;
-  else if (y || m) state.periods[state.currentDir] = y + "-" + (m || "");
+  if (y || m) state.periods[state.currentDir] = (y || "") + "-" + (m || "");
   else delete state.periods[state.currentDir];
   await saveMeta();
   renderDirPeriodSelectors();
@@ -748,9 +745,9 @@ $("refreshTagsBtn").addEventListener("click", async () => {
   renderTagPanel();
   renderTree();
 });
-document.querySelectorAll("select.period-year").forEach((sel) => sel.addEventListener("change", onFilterPeriodChange));
+document.querySelectorAll("input.period-year").forEach((el) => el.addEventListener("change", onFilterPeriodChange));
 document.querySelectorAll("select.period-month").forEach((sel) => sel.addEventListener("change", onFilterPeriodChange));
-document.querySelectorAll("select.dir-period-year").forEach((sel) => sel.addEventListener("change", onDirPeriodChange));
+document.querySelectorAll("input.dir-period-year").forEach((el) => el.addEventListener("change", onDirPeriodChange));
 document.querySelectorAll("select.dir-period-month").forEach((sel) => sel.addEventListener("change", onDirPeriodChange));
 $("helpBtn").addEventListener("click", () => { $("helpModal").hidden = false; });
 $("helpCloseBtn").addEventListener("click", () => { $("helpModal").hidden = true; });
@@ -795,6 +792,7 @@ $("tree").addEventListener("click", (e) => {
     $("pickBtn").disabled = true;
     return;
   }
+  fillYearDatalists();
   renderTree();
   try {
     await openDB();

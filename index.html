@@ -17,7 +17,8 @@
   <div class="filter-bar">
     <div id="tagButtons" title="Tags existants (cliquer pour filtrer, combinaison « ou »)"></div>
     <span class="period-label">Période :</span>
-    <select class="period-year" title="Année"></select>
+    <input class="period-year" type="text" list="filterYearList" placeholder="Année" autocomplete="off" spellcheck="false">
+    <datalist id="filterYearList"></datalist>
     <select class="period-month" title="Mois"></select>
     <input id="filterInput" type="text" placeholder="tag contenant…" spellcheck="false" autocomplete="off">
     <button id="clearFilterBtn" title="Effacer la sélection">Effacer la sélection</button>
@@ -46,7 +47,8 @@
       <input id="tagInput" type="text" placeholder="ajouter un tag…" spellcheck="false">
       <button id="tagAddBtn">+</button>
       <span class="period-label">Période :</span>
-      <select class="dir-period-year" title="Année du dossier"></select>
+      <input class="dir-period-year" type="text" list="dirYearList" placeholder="Année" autocomplete="off" spellcheck="false">
+      <datalist id="dirYearList"></datalist>
       <select class="dir-period-month" title="Mois du dossier"></select>
     </div>
     <div id="grid"></div>
