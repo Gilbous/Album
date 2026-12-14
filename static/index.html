@@ -11,13 +11,13 @@
   <div class="root-bar">
     <input id="rootInput" type="text" placeholder="Chemin du dossier racine (ex: C:\Users\moi\Photos)" spellcheck="false">
     <button id="openBtn" title="Ouvrir ce dossier">Ouvrir</button>
-    <button id="exploreBtn" title="Ouvrir le dossier courant dans l'explorateur Windows">Explorateur</button>
+    <button id="browseBtn" title="Choisir le dossier racine via une boîte de dialogue">Parcourir…</button>
     <button id="lastRootBtn" title="Rouvrir le dernier dossier utilisé" hidden>Dernier dossier</button>
     <button id="helpBtn" title="Modes de navigation (clavier)">?</button>
   </div>
   <div class="filter-bar">
-    <input id="filterInput" type="text" list="tagList" placeholder="Filtrer par tag…" spellcheck="false" autocomplete="off">
-    <datalist id="tagList"></datalist>
+    <div id="tagButtons" title="Tags existants (cliquer pour filtrer, combinaison « ou »)"></div>
+    <input id="filterInput" type="text" placeholder="tag contenant…" spellcheck="false" autocomplete="off">
     <button id="clearFilterBtn" title="Effacer la sélection">Effacer la sélection</button>
     <span id="filterCount"></span>
   </div>
@@ -31,6 +31,7 @@
     </div>
     <div id="tree"></div>
   </aside>
+  <div id="resizer" title="Glisser pour redimensionner le panneau"></div>
   <section id="content">
     <div id="dirHeader">
       <h1 id="dirTitle"></h1>

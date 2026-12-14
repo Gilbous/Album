@@ -29,9 +29,16 @@ body {
 }
 .root-bar { display: flex; gap: 8px; }
 .root-bar input { flex: 1; }
-.filter-bar { display: flex; gap: 8px; align-items: center; }
-.filter-bar input { flex: 1; }
+.filter-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.filter-bar input { flex: 1; min-width: 160px; }
 #filterCount { color: var(--muted); white-space: nowrap; }
+#tagButtons { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag-toggle {
+  background: var(--panel2); border: 1px solid var(--border);
+  border-radius: 12px; padding: 3px 10px; font-size: 12px; cursor: pointer;
+}
+.tag-toggle:hover { border-color: var(--accent); }
+.tag-toggle.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 
 input, button {
   background: var(--panel2);
@@ -49,12 +56,18 @@ button:hover { border-color: var(--accent); }
 
 #sidebar {
   width: 300px;
-  min-width: 300px;
+  min-width: 150px;
+  max-width: 600px;
   overflow-y: auto;
   background: var(--panel);
-  border-right: 1px solid var(--border);
   padding: 8px;
+  flex-shrink: 0;
 }
+#resizer {
+  width: 6px; flex-shrink: 0; cursor: col-resize;
+  background: var(--border);
+}
+#resizer:hover { background: var(--accent); }
 .tree-actions { display: flex; gap: 8px; margin-bottom: 8px; }
 .tree-actions button { flex: 1; }
 

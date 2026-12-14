@@ -8,6 +8,7 @@ const state = {
   history: [],
   tags: {},
   filter: "",
+  filterTags: new Set(),
   focus: 0,
   fsIndex: null,
   slideTimer: null,
@@ -43,7 +44,7 @@ async function openRoot(root) {
   localStorage.setItem(LAST_ROOT_KEY, state.root);
   $("lastRootBtn").hidden = false;
   state.tags = await api("/api/tags?root=" + enc(state.root));
-  renderFilterList();
+  renderTagButtons();
   renderTree();
   await selectDir("", false);
 }
@@ -101,15 +102,31 @@ function allTags() {
   return [...set].sort((a, b) => a.localeCompare(b));
 }
 
-function renderFilterList() {
-  $("tagList").innerHTML = allTags().map((t) => '<option value="' + esc(t) + '">').join("");
+function renderTagButtons() {
+  const box = $("tagButtons");
+  box.innerHTML = "";
+  for (const t of allTags()) {
+    const b = document.createElement("button");
+    b.className = "tag-toggle" + (state.filterTags.has(t) ? " active" : "");
+    b.textContent = t;
+    b.addEventListener("click", () => {
+      if (state.filterTags.has(t)) state.filterTags.delete(t);
+      else state.filterTags.add(t);
+      renderTagButtons();
+      renderTree();
+    });
+    box.appendChild(b);
+  }
 }
 
+/* Filtre = boutons de tags (combinaison « ou ») ET saisie libre
+   (répertoires ayant un tag contenant le texte saisi). */
 function dirMatchesFilter(rel) {
+  const tags = effectiveTags(rel);
+  if (state.filterTags.size && !tags.some((t) => state.filterTags.has(t))) return false;
   const terms = filterTerms();
-  if (!terms.length) return true;
-  const tags = effectiveTags(rel).map((t) => t.toLowerCase());
-  return terms.some((term) => tags.some((t) => t.includes(term)));
+  if (terms.length && !terms.some((term) => tags.some((t) => t.toLowerCase().includes(term)))) return false;
+  return true;
 }
 
 function collectVisible(nodes, ancestorVisible) {
@@ -189,7 +206,20 @@ async function selectDir(rel, pushHistory = true) {
   $("dirTitle").textContent = rel ? "/" + rel : "/ (racine)";
   renderGrid();
   renderTagPanel();
+  revealInTree(rel);
+}
+
+/* Deplie les branches parentes et positionne l'arborescence sur le dossier courant. */
+function revealInTree(rel) {
+  let cur = rel;
+  while (cur) {
+    const n = findNode(state.tree, cur);
+    if (n) n._open = true;
+    cur = parentRel(cur);
+  }
   renderTree();
+  const el = document.querySelector(".node-row.current");
+  if (el) el.scrollIntoView({ block: "nearest" });
 }
 
 function renderGrid() {
@@ -253,6 +283,11 @@ function loadImage(src) {
 
 function paintFocus() {
   document.querySelectorAll(".cell").forEach((c, i) => c.classList.toggle("focused", i === state.focus));
+}
+
+function scrollFocusIntoView() {
+  const cells = document.querySelectorAll(".cell");
+  if (cells[state.focus]) cells[state.focus].scrollIntoView({ block: "nearest" });
 }
 
 async function regenerateThumbs() {
@@ -360,7 +395,7 @@ async function updateTags(tags) {
     body: JSON.stringify(state.tags),
   });
   renderTagPanel();
-  renderFilterList();
+  renderTagButtons();
   renderTree();
 }
 
@@ -400,8 +435,8 @@ document.addEventListener("keydown", (e) => {
   }
   if (!state.images.length) return;
   switch (e.key) {
-    case "ArrowLeft": e.preventDefault(); state.focus = Math.max(0, state.focus - 1); paintFocus(); break;
-    case "ArrowRight": e.preventDefault(); state.focus = Math.min(state.images.length - 1, state.focus + 1); paintFocus(); break;
+    case "ArrowLeft": e.preventDefault(); state.focus = Math.max(0, state.focus - 1); paintFocus(); scrollFocusIntoView(); break;
+    case "ArrowRight": e.preventDefault(); state.focus = Math.min(state.images.length - 1, state.focus + 1); paintFocus(); scrollFocusIntoView(); break;
     case "ArrowUp": e.preventDefault(); $("content").scrollBy({ top: -240, behavior: "smooth" }); break;
     case "ArrowDown": e.preventDefault(); $("content").scrollBy({ top: 240, behavior: "smooth" }); break;
     case "Enter": e.preventDefault(); openImage(state.focus); break;
@@ -431,12 +466,17 @@ $("filterInput").addEventListener("input", (e) => { state.filter = e.target.valu
 $("clearFilterBtn").addEventListener("click", () => {
   $("filterInput").value = "";
   state.filter = "";
+  state.filterTags.clear();
+  renderTagButtons();
   renderTree();
 });
-$("exploreBtn").addEventListener("click", async () => {
-  if (!state.root) return;
+$("browseBtn").addEventListener("click", async () => {
   try {
-    await api("/api/explore?root=" + enc(state.root) + "&dir=" + enc(state.currentDir), { method: "POST" });
+    const res = await api("/api/pickfolder", { method: "POST" });
+    if (res.path) {
+      $("rootInput").value = res.path;
+      openRoot(res.path).catch((e) => alert(e.message));
+    }
   } catch (e) {
     alert(e.message);
   }
@@ -444,6 +484,26 @@ $("exploreBtn").addEventListener("click", async () => {
 $("helpBtn").addEventListener("click", () => { $("helpModal").hidden = false; });
 $("helpCloseBtn").addEventListener("click", () => { $("helpModal").hidden = true; });
 $("helpModal").addEventListener("click", (e) => { if (e.target === $("helpModal")) $("helpModal").hidden = true; });
+
+/* Poignée de redimensionnement du panneau gauche. */
+(function initResizer() {
+  const resizer = $("resizer");
+  const sidebar = $("sidebar");
+  resizer.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    const move = (ev) => {
+      const w = Math.min(600, Math.max(150, ev.clientX));
+      sidebar.style.width = w + "px";
+      sidebar.style.minWidth = w + "px";
+    };
+    const up = () => {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", up);
+    };
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", up);
+  });
+})();
 
 $("tree").addEventListener("click", (e) => {
   const toggle = e.target.closest(".toggle");

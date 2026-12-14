@@ -217,14 +217,25 @@ class AlbumHandler(BaseHTTPRequestHandler):
                     raise ValueError("format de tags invalide")
                 save_tags(root, data)
                 return self._send_json({"ok": True})
-            if path == "/api/explore":
-                root = self._get_root(qs)
-                rel = unquote(qs.get("dir", [""])[0])
-                target = safe_path(root, rel) if rel else root
+            if path == "/api/pickfolder":
                 if os.name != "nt":
-                    raise ValueError("ouverture de l'explorateur disponible sous Windows uniquement")
-                subprocess.Popen(["explorer.exe", target])
-                return self._send_json({"ok": True, "path": target})
+                    raise ValueError("la boîte de dialogue de sélection est disponible sous Windows uniquement")
+                script = (
+                    "Add-Type -AssemblyName System.Windows.Forms; "
+                    "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+                    "$d.Description = 'Choisir le dossier racine des photos'; "
+                    "$d.ShowNewFolderButton = $true; "
+                    "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { $d.SelectedPath }"
+                )
+                try:
+                    proc = subprocess.run(
+                        ["powershell", "-NoProfile", "-Command", script],
+                        capture_output=True, text=True, timeout=300,
+                    )
+                except subprocess.TimeoutExpired:
+                    raise ValueError("délai dépassé, aucune sélection effectuée")
+                selected = (proc.stdout or "").strip().splitlines()
+                return self._send_json({"path": selected[-1].strip() if selected else ""})
             return self._send_error_json("route inconnue", 404)
         except ValueError as e:
             return self._send_error_json(str(e), 400)
