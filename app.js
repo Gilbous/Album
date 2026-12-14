@@ -32,6 +32,7 @@ const state = {
   slideTimer: null,
   thumbURLs: [],
   scanning: false,
+  sortMode: "alpha",
 };
 
 /* ---------- IndexedDB (dossier racine + cache vignettes) ---------- */
@@ -296,12 +297,23 @@ function dirMatchesFilter(rel) {
   const terms = filterTerms();
   if (terms.length && !terms.some((term) => tags.some((t) => t.toLowerCase().includes(term)))) return false;
   if (state.periodYear || state.periodMonth) {
-    const p = state.periods[rel] || "";
+    const p = effectivePeriod(rel);
     if (!p) return false;
     if (state.periodYear && !p.startsWith(state.periodYear)) return false;
     if (state.periodMonth && !p.endsWith("-" + state.periodMonth)) return false;
   }
   return true;
+}
+
+/* Période effective d'un dossier : son entrée propre si elle existe,
+   sinon héritée du parent le plus proche. */
+function effectivePeriod(rel) {
+  let cur = rel;
+  for (;;) {
+    if (Object.prototype.hasOwnProperty.call(state.periods, cur)) return state.periods[cur];
+    if (!cur) return "";
+    cur = parentRel(cur);
+  }
 }
 
 /* ---------- périodes (manuelles, par dossier) ---------- */
@@ -328,7 +340,7 @@ function renderFilterPeriodSelectors() {
 }
 
 function renderDirPeriodSelectors() {
-  const p = state.periods[state.currentDir] || "";
+  const p = effectivePeriod(state.currentDir);
   const y = /^\d{4}/.test(p) ? p.slice(0, 4) : "";
   const m = p.length >= 7 ? p.slice(5, 7) : "";
   document.querySelectorAll("input.dir-period-year").forEach((el) => { el.value = y; });
@@ -399,10 +411,28 @@ function isFiltering() {
   return filterTerms().length > 0 || state.filterTags.size > 0 || !!(state.periodYear || state.periodMonth);
 }
 
+/* Tri des niveaux de l'arborescence : Alpha (naturel) ou Chrono (période
+   effective, les dossiers sans période en dernier). */
+function sortItems(items) {
+  const arr = items.slice();
+  if (state.sortMode === "chrono") {
+    arr.sort((a, b) => {
+      const pa = effectivePeriod(a.node.path) || "9999-99";
+      const pb = effectivePeriod(b.node.path) || "9999-99";
+      if (pa !== pb) return pa < pb ? -1 : 1;
+      return naturalCompare(a.node.name, b.node.name);
+    });
+  } else {
+    arr.sort((a, b) => naturalCompare(a.node.name, b.node.name));
+  }
+  arr.forEach((i) => sortItems(i.children));
+  return arr;
+}
+
 function renderTree() {
   const container = $("tree");
   const filtering = isFiltering();
-  const items = collectVisible(state.tree, false);
+  const items = sortItems(collectVisible(state.tree, false));
   if (!items.length) {
     if (!state.root) {
       container.innerHTML = '<p style="color:var(--muted)">Choisissez un dossier racine.</p>';
@@ -723,6 +753,11 @@ document.addEventListener("keydown", (e) => {
 $("pickBtn").addEventListener("click", pickRoot);
 $("expandAllBtn").addEventListener("click", () => setAllOpen(true));
 $("collapseAllBtn").addEventListener("click", () => setAllOpen(false));
+$("sortModeBtn").addEventListener("click", () => {
+  state.sortMode = state.sortMode === "alpha" ? "chrono" : "alpha";
+  $("sortModeLabel").textContent = state.sortMode === "alpha" ? "Alpha" : "Chrono";
+  renderTree();
+});
 $("regenBtn").addEventListener("click", () => regenerateThumbs().catch((e) => alert(e.message)));
 $("tagAddBtn").addEventListener("click", () => addTag().catch((e) => alert(e.message)));
 $("filterInput").addEventListener("input", (e) => { state.filter = e.target.value; renderTree(); });

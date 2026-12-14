@@ -27,7 +27,8 @@ lecture/écriture. Le dossier est mémorisé entre les sessions (bouton
 - Scan récursif des sous-dossiers ; arborescence dans le panneau gauche,
   repliée par défaut (`>` pour ouvrir une branche, boutons « Tout déplier » /
   « Tout replier »), avec le nombre de photos de chaque dossier entre parenthèses.
-  Poignée pour redimensionner le panneau.
+  Bouton « Alpha ⇄ Chrono » pour trier les répertoires par ordre alphabétique
+  ou par période. Poignée pour redimensionner le panneau.
 - Clic sur un dossier : vignettes des images affichées à droite, **5 par ligne**,
   en conservant les proportions (pas de rognage), triées par ordre alphabétique
   naturel (`2-12 < 2-13 < 2-129 < 2-130`). Les vignettes sont mises en cache
@@ -44,7 +45,7 @@ lecture/écriture. Le dossier est mémorisé entre les sessions (bouton
 - Tags de dossiers (hérités par défaut par les sous-répertoires, modifiables
   localement), barre de filtre à deux zones : boutons des tags existants
   (combinaison « ou ») + saisie libre, bouton « Rafraîchir ».
-- **Période** (année + mois) renseignée manuellement par dossier — zone présente
-  sur le filtre et sur le panneau du répertoire, laissée vierge tant qu'elle
-  n'est pas renseignée.
+- **Période** (année + mois) renseignée manuellement par dossier, **héritée par
+  les sous-répertoires** — zone présente sur le filtre et sur le panneau du
+  répertoire, laissée vierge tant qu'elle n'est renseignée nulle part.
 - Tags et périodes stockés dans **`.album_tags.json`** à la base du répertoire choisi.
