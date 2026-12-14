@@ -109,16 +109,17 @@ async function pickRoot() {
 
 async function openRoot() {
   state.rootName = state.root.name;
-  $("rootInfo").textContent = "Racine : " + state.rootName;
   state.history = [];
   state.currentDir = "";
   await loadMeta();
-  await scanRoot();
   renderTagButtons();
   renderFilterPeriodSelectors();
   renderDirPeriodSelectors();
-  renderTree();
+  const scanPromise = scanRoot();
   await selectDir("", false);
+  await scanPromise;
+  $("rootInfo").textContent = "Racine : " + state.rootName;
+  renderTree();
 }
 
 async function restoreRoot() {
@@ -145,40 +146,66 @@ async function restoreRoot() {
   $("pickBtn").after(btn);
 }
 
-/* ---------- scan récursif ---------- */
+/* ---------- scan récursif progressif ----------
+   L'arborescence s'affiche au fur et à mesure ; chaque dossier n'est parcouru
+   qu'une seule fois (images comptées dans la même passe que les sous-dossiers). */
 
 async function scanRoot() {
   state.dirHandles = new Map([["", state.root]]);
-  state.tree = await walkDir(state.root, "");
+  state.tree = [];
+  let pending = false;
+  let count = 0;
+  const onNode = () => {
+    count++;
+    $("rootInfo").textContent = "Scan en cours… " + count + " dossiers";
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => { pending = false; renderTree(); });
+  };
+  await walkDir(state.root, "", state.tree, onNode);
+  renderTree();
 }
 
-async function walkDir(handle, path) {
-  const nodes = [];
-  for await (const [name, h] of handle.entries()) {
+async function walkDir(handle, path, siblings, onNode) {
+  const entries = [];
+  for await (const e of handle.entries()) entries.push(e);
+  entries.sort((a, b) => naturalCompare(a[0], b[0]));
+  let count = 0;
+  const subdirs = [];
+  for (const [name, h] of entries) {
     if (name.startsWith(".")) continue;
-    if (h.kind !== "directory") continue;
-    const childPath = path ? path + "/" + name : name;
-    const children = await walkDir(h, childPath);
-    let count = 0;
-    for await (const [n2, h2] of h.entries()) {
-      if (h2.kind === "file" && isImageName(n2)) count++;
-    }
-    state.dirHandles.set(childPath, h);
-    nodes.push({ name, path: childPath, count, children });
+    if (h.kind === "file") { if (isImageName(name)) count++; }
+    else subdirs.push([name, h]);
   }
-  return nodes.sort((a, b) => naturalCompare(a.name, b.name));
+  const node = { name: path ? path.split("/").pop() : "", path, count, children: [] };
+  if (path) {
+    siblings.push(node);
+    state.dirHandles.set(path, handle);
+    onNode();
+  }
+  for (const [, h] of subdirs) {
+    const childPath = path ? path + "/" + h.name : h.name;
+    await walkDir(h, childPath, node.children, onNode);
+  }
+  return node;
 }
 
+/* Les vignettes ne sont générées qu'à l'accès au dossier : on ne récupère
+   le File (métadonnées) que lorsqu'une vignette doit être produite. */
 async function listImages(rel) {
   const handle = rel ? state.dirHandles.get(rel) : state.root;
   const out = [];
   for await (const [name, h] of handle.entries()) {
     if (h.kind === "file" && isImageName(name)) {
-      const file = await h.getFile();
-      out.push({ name, stem: name.slice(0, name.lastIndexOf(".")), handle: h, file });
+      out.push({ name, stem: name.slice(0, name.lastIndexOf(".")), handle: h, _file: null });
     }
   }
   return out.sort((a, b) => naturalCompare(a.name, b.name));
+}
+
+async function getFile(img) {
+  if (!img._file) img._file = await img.handle.getFile();
+  return img._file;
 }
 
 /* ---------- méta (tags + périodes) dans .album_tags.json ---------- */
@@ -445,16 +472,18 @@ async function selectDir(rel, pushHistory = true) {
   revealInTree(rel);
 }
 
-function thumbKey(img) {
+async function thumbKey(img) {
+  const f = await getFile(img);
   const rel = state.currentDir ? state.currentDir + "/" : "";
-  return rel + img.name + "|" + img.file.size + "|" + img.file.lastModified;
+  return rel + img.name + "|" + f.size + "|" + f.lastModified;
 }
 
 async function thumbURL(img) {
-  const key = thumbKey(img);
+  const key = await thumbKey(img);
   const cached = await dbGet("thumbs", key);
   if (cached) return URL.createObjectURL(cached);
-  const bmp = await createImageBitmap(img.file);
+  const file = await getFile(img);
+  const bmp = await createImageBitmap(file);
   const max = 400;
   const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const canvas = document.createElement("canvas");
@@ -467,7 +496,39 @@ async function thumbURL(img) {
   return URL.createObjectURL(blob);
 }
 
+/* File de génération des vignettes : décodage limité à MAX_DECODES simultanés,
+   déclenché uniquement quand la vignette entre dans la zone visible. */
+const MAX_DECODES = 3;
+const thumbQueue = [];
+let activeDecodes = 0;
+
+function pumpThumbQueue() {
+  while (activeDecodes < MAX_DECODES && thumbQueue.length) {
+    const job = thumbQueue.shift();
+    activeDecodes++;
+    thumbURL(job.img).then((url) => {
+      state.thumbURLs.push(url);
+      if (job.imgEl.isConnected) job.imgEl.src = url;
+      else URL.revokeObjectURL(url);
+    }).catch(() => {}).finally(() => {
+      activeDecodes--;
+      pumpThumbQueue();
+    });
+  }
+}
+
+const thumbObserver = new IntersectionObserver((entries) => {
+  for (const en of entries) {
+    if (en.isIntersecting) {
+      thumbObserver.unobserve(en.target);
+      thumbQueue.push({ img: en.target._img, imgEl: en.target.querySelector("img") });
+      pumpThumbQueue();
+    }
+  }
+}, { root: $("content"), rootMargin: "400px" });
+
 function renderGrid() {
+  thumbObserver.disconnect();
   state.thumbURLs.forEach((u) => URL.revokeObjectURL(u));
   state.thumbURLs = [];
   const grid = $("grid");
@@ -476,14 +537,11 @@ function renderGrid() {
   state.view.forEach((img, i) => {
     const cell = document.createElement("button");
     cell.className = "cell" + (i === state.focus ? " focused" : "");
+    cell._img = img;
     const isDir = !!findDirByName(img.stem);
     const imgEl = document.createElement("img");
     imgEl.alt = img.name;
     imgEl.loading = "lazy";
-    thumbURL(img).then((url) => {
-      state.thumbURLs.push(url);
-      imgEl.src = url;
-    }).catch(() => {});
     const label = document.createElement("div");
     label.className = "label";
     label.innerHTML = (isDir ? '<span class="dirbadge">&#128193;</span> ' : "") + esc(img.name);
@@ -492,6 +550,7 @@ function renderGrid() {
     cell.addEventListener("click", () => { state.focus = i; openImage(i); });
     cell.addEventListener("focus", () => { state.focus = i; paintFocus(); });
     grid.appendChild(cell);
+    thumbObserver.observe(cell);
   });
 }
 
@@ -506,7 +565,7 @@ function scrollFocusIntoView() {
 
 async function regenerateThumbs() {
   for (const img of state.view) {
-    try { await dbDelete("thumbs", thumbKey(img)); } catch (e) { /* ignore */ }
+    try { await dbDelete("thumbs", await thumbKey(img)); } catch (e) { /* ignore */ }
   }
   renderGrid();
 }
@@ -532,10 +591,11 @@ function closeFullscreen() {
   $("fullscreen").hidden = true;
 }
 
-function renderFullscreen() {
+async function renderFullscreen() {
   const img = state.view[state.fsIndex];
   if (!img) return;
-  $("fsImg").src = URL.createObjectURL(img.file);
+  const file = await getFile(img);
+  $("fsImg").src = URL.createObjectURL(file);
   $("fsCaption").textContent = img.name + "  (" + (state.fsIndex + 1) + "/" + state.view.length + ")";
 }
 
