@@ -8,6 +8,7 @@ const state = {
   history: [],
   tags: {},
   filter: "",
+  shown: [],
   focus: 0,
   fsIndex: null,
   slideTimer: null,
@@ -82,6 +83,16 @@ function dirMatchesFilter(rel) {
   if (!terms.length) return true;
   const tags = (state.tags[rel] || []).map((t) => t.toLowerCase());
   return terms.some((term) => tags.some((t) => t.includes(term)));
+}
+
+function dirNameMatchesFilter(name) {
+  const queue = [...state.tree];
+  while (queue.length) {
+    const n = queue.shift();
+    if (n.name === name && dirMatchesFilter(n.path)) return true;
+    queue.push(...n.children);
+  }
+  return false;
 }
 
 function collectVisible(nodes, ancestorVisible) {
@@ -165,9 +176,17 @@ async function selectDir(rel, pushHistory = true) {
 
 function renderGrid() {
   const grid = $("grid");
-  $("emptyMsg").hidden = state.images.length > 0;
+  const filtering = filterTerms().length > 0;
+  state.shown = filtering
+    ? state.images.filter((img) => dirNameMatchesFilter(img.stem))
+    : state.images;
+  if (state.focus >= state.shown.length) state.focus = Math.max(0, state.shown.length - 1);
+  $("emptyMsg").hidden = state.shown.length > 0;
+  $("emptyMsg").textContent = filtering
+    ? "Aucune image ne correspond au filtre."
+    : "Aucune image dans ce dossier.";
   grid.innerHTML = "";
-  state.images.forEach((img, i) => {
+  state.shown.forEach((img, i) => {
     const cell = document.createElement("button");
     cell.className = "cell" + (i === state.focus ? " focused" : "");
     cell.dataset.index = i;
@@ -235,7 +254,7 @@ async function regenerateThumbs() {
 /* ---------- clic vignette / plein ecran ---------- */
 
 function openImage(i) {
-  const img = state.images[i];
+  const img = state.shown[i];
   if (!img) return;
   const target = findDirByName(img.stem);
   if (target) {
@@ -257,16 +276,16 @@ function closeFullscreen() {
 }
 
 function renderFullscreen() {
-  const img = state.images[state.fsIndex];
+  const img = state.shown[state.fsIndex];
   if (!img) return;
   const path = absPath(state.currentDir, img.name);
   $("fsImg").src = "/api/img?root=" + enc(state.root) + "&path=" + enc(path);
-  $("fsCaption").textContent = img.name + "  (" + (state.fsIndex + 1) + "/" + state.images.length + ")";
+  $("fsCaption").textContent = img.name + "  (" + (state.fsIndex + 1) + "/" + state.shown.length + ")";
 }
 
 function fsStep(delta) {
-  if (state.fsIndex === null || !state.images.length) return;
-  state.fsIndex = (state.fsIndex + delta + state.images.length) % state.images.length;
+  if (state.fsIndex === null || !state.shown.length) return;
+  state.fsIndex = (state.fsIndex + delta + state.shown.length) % state.shown.length;
   renderFullscreen();
 }
 
@@ -274,7 +293,7 @@ function fsStep(delta) {
 
 function startSlideshow() {
   stopSlideshow();
-  if (!state.images.length) return;
+  if (!state.shown.length) return;
   if (state.fsIndex === null) openFullscreen(state.focus || 0);
   state.slideTimer = setInterval(() => fsStep(1), SLIDE_INTERVAL);
 }
@@ -364,12 +383,12 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (!state.images.length) return;
+  if (!state.shown.length) return;
   switch (e.key) {
     case "ArrowLeft": e.preventDefault(); state.focus = Math.max(0, state.focus - 1); paintFocus(); break;
-    case "ArrowRight": e.preventDefault(); state.focus = Math.min(state.images.length - 1, state.focus + 1); paintFocus(); break;
+    case "ArrowRight": e.preventDefault(); state.focus = Math.min(state.shown.length - 1, state.focus + 1); paintFocus(); break;
     case "ArrowUp": e.preventDefault(); state.focus = Math.max(0, state.focus - 5); paintFocus(); break;
-    case "ArrowDown": e.preventDefault(); state.focus = Math.min(state.images.length - 1, state.focus + 5); paintFocus(); break;
+    case "ArrowDown": e.preventDefault(); state.focus = Math.min(state.shown.length - 1, state.focus + 5); paintFocus(); break;
     case "Enter": e.preventDefault(); openImage(state.focus); break;
     case "Home": e.preventDefault(); startSlideshow(); break;
     case "End": e.preventDefault(); stopSlideshow(); break;
@@ -393,7 +412,7 @@ $("expandAllBtn").addEventListener("click", () => setAllOpen(true));
 $("collapseAllBtn").addEventListener("click", () => setAllOpen(false));
 $("regenBtn").addEventListener("click", () => regenerateThumbs().catch((e) => alert(e.message)));
 $("tagAddBtn").addEventListener("click", () => addTag().catch((e) => alert(e.message)));
-$("filterInput").addEventListener("input", (e) => { state.filter = e.target.value; renderTree(); });
+$("filterInput").addEventListener("input", (e) => { state.filter = e.target.value; renderTree(); renderGrid(); });
 
 $("tree").addEventListener("click", (e) => {
   const toggle = e.target.closest(".toggle");
