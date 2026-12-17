@@ -24,6 +24,7 @@ const state = {
   history: [],
   tags: {},
   periods: {},
+  descriptions: {},
   filter: "",
   filterTags: new Set(),
   periodYear: "",
@@ -120,6 +121,7 @@ async function openRoot() {
   renderTagButtons();
   renderFilterPeriodSelectors();
   renderDirPeriodSelectors();
+  renderDirDescSelector();
   const scanPromise = scanRoot();
   await selectDir("", false);
   await scanPromise;
@@ -218,12 +220,14 @@ async function getFile(img) {
 async function loadMeta() {
   state.tags = {};
   state.periods = {};
+  state.descriptions = {};
   try {
     const fh = await state.root.getFileHandle(META_FILE);
     const data = JSON.parse(await (await fh.getFile()).text());
     if (data && typeof data === "object") {
       state.tags = data.tags || {};
       state.periods = data.periods || {};
+      state.descriptions = data.descriptions || {};
     }
   } catch (e) { /* fichier absent ou invalide : on repart à zéro */ }
 }
@@ -243,7 +247,7 @@ async function ensureWrite() {
 
 async function saveMeta() {
   if (!(await ensureWrite())) return;
-  const blob = new Blob([JSON.stringify({ tags: state.tags, periods: state.periods }, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify({ tags: state.tags, periods: state.periods, descriptions: state.descriptions }, null, 2)], { type: "application/json" });
   const fh = await state.root.getFileHandle(META_FILE, { create: true });
   const w = await fh.createWritable();
   await w.write(blob);
@@ -402,6 +406,20 @@ async function onDirPeriodChange() {
   renderDirPeriodSelectors();
   renderFilterPeriodSelectors();
   renderTree();
+}
+
+/* ---------- description du dossier courant (bulle au survol des images-📁) ---------- */
+
+function renderDirDescSelector() {
+  $("descInput").value = state.descriptions[state.currentDir] || "";
+}
+
+async function onDirDescChange() {
+  const v = $("descInput").value.trim();
+  if (v) state.descriptions[state.currentDir] = v;
+  else delete state.descriptions[state.currentDir];
+  await saveMeta();
+  renderGrid();
 }
 
 /* ---------- arborescence ---------- */
@@ -599,6 +617,7 @@ async function selectDir(rel, pushHistory = true) {
   renderGrid();
   renderTagPanel();
   renderDirPeriodSelectors();
+  renderDirDescSelector();
   revealInTree(rel);
 }
 
@@ -710,7 +729,12 @@ function renderGrid() {
     const cell = document.createElement("button");
     cell.className = "cell" + (i === state.focus ? " focused" : "");
     cell._img = img;
-    const isDir = !!findDirByName(img.stem);
+    const dirNode = findDirByName(img.stem);
+    if (dirNode) {
+      const desc = state.descriptions[dirNode.path];
+      if (desc) cell.title = desc;
+    }
+    const isDir = !!dirNode;
     const imgEl = document.createElement("img");
     imgEl.alt = img.name;
     imgEl.loading = "lazy";
@@ -852,6 +876,7 @@ async function addTag() {
 document.addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") {
     if (e.key === "Enter" && e.target.id === "tagInput") addTag();
+    if (e.key === "Enter" && e.target.id === "descInput") onDirDescChange();
     return;
   }
   const ctrlLeft = e.ctrlKey && e.key === "ArrowLeft";
@@ -910,6 +935,7 @@ $("refreshTagsBtn").addEventListener("click", async () => {
   renderTagButtons();
   renderFilterPeriodSelectors();
   renderDirPeriodSelectors();
+  renderDirDescSelector();
   renderTagPanel();
   renderTree();
   applyFilterToView().catch(() => {});
@@ -918,6 +944,7 @@ document.querySelectorAll("input.period-year").forEach((el) => el.addEventListen
 document.querySelectorAll("select.period-month").forEach((sel) => sel.addEventListener("change", onFilterPeriodChange));
 document.querySelectorAll("input.dir-period-year").forEach((el) => el.addEventListener("change", onDirPeriodChange));
 document.querySelectorAll("select.dir-period-month").forEach((sel) => sel.addEventListener("change", onDirPeriodChange));
+$("descInput").addEventListener("change", onDirDescChange);
 $("helpBtn").addEventListener("click", () => { $("helpModal").hidden = false; });
 $("helpCloseBtn").addEventListener("click", () => { $("helpModal").hidden = true; });
 $("helpModal").addEventListener("click", (e) => { if (e.target === $("helpModal")) $("helpModal").hidden = true; });

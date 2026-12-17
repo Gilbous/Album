@@ -111,6 +111,7 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 }
 .chip button { border: none; background: none; color: var(--muted); padding: 0 0 0 4px; font-size: 12px; }
 #tagInput { width: 140px; padding: 4px 8px; font-size: 12px; }
+#descInput { flex: 1; min-width: 160px; padding: 4px 8px; font-size: 12px; }
 
 #grid {
   display: grid;

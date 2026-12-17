@@ -51,4 +51,6 @@ lecture/écriture. Le dossier est mémorisé entre les sessions (bouton
 - **Période** (année + mois) renseignée manuellement par dossier, **héritée par
   les sous-répertoires** — zone présente sur le filtre et sur le panneau du
   répertoire, laissée vierge tant qu'elle n'est renseignée nulle part.
-- Tags et périodes stockés dans **`.album_tags.json`** à la base du répertoire choisi.
+- **Description** facultative par dossier : saisie dans le panneau de droite,
+  affichée en bulle au survol de l'image portant le nom du dossier (vignette 📁).
+- Tags, périodes et descriptions stockés dans **`.album_tags.json`** à la base du répertoire choisi.
