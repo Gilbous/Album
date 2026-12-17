@@ -319,12 +319,33 @@ function effectivePeriod(rel) {
   }
 }
 
-/* Vrai si un dossier de l'arborescence portant ce nom correspond au filtre. */
-function dirNameMatchesFilter(name) {
+/* Vrai si le dossier apparaît dans l'arborescence filtrée du panneau
+   gauche : lui-même, un ancêtre ou un descendant correspond au filtre. */
+function dirVisibleInFilteredTree(rel) {
+  let cur = rel;
+  for (;;) {
+    if (dirMatchesFilter(cur)) return true;
+    if (!cur) break;
+    cur = parentRel(cur);
+  }
+  const node = findNode(state.tree, rel);
+  if (!node) return false;
+  const stack = [...node.children];
+  while (stack.length) {
+    const n = stack.pop();
+    if (dirMatchesFilter(n.path)) return true;
+    stack.push(...n.children);
+  }
+  return false;
+}
+
+/* Vrai si un dossier de l'arborescence portant ce nom apparaît dans
+   l'arborescence filtrée du panneau gauche. */
+function dirNameInFilteredTree(name) {
   const queue = [...state.tree];
   while (queue.length) {
     const n = queue.shift();
-    if (n.name === name && dirMatchesFilter(n.path)) return true;
+    if (n.name === name && dirVisibleInFilteredTree(n.path)) return true;
     queue.push(...n.children);
   }
   return false;
@@ -633,12 +654,24 @@ const thumbObserver = new IntersectionObserver((entries) => {
   }
 }, { root: $("content"), rootMargin: "400px" });
 
-/* Liste des vignettes affichées : quand un filtre est actif, seules les
-   photos dont le nom correspond à un dossier filtré sont conservées. */
+/* Le filtre ne s'applique qu'aux dossiers possédant des sous-dossiers :
+   dans un dossier feuille (sans sous-dossier), toutes les photos sont
+   affichées telles quelles. */
+function filterAppliesToView() {
+  if (!isFiltering()) return false;
+  if (!state.currentDir) return state.tree.length > 0;
+  const node = findNode(state.tree, state.currentDir);
+  return !!(node && node.children.length);
+}
+
+/* Liste des vignettes affichées : quand un filtre est actif et que le
+   dossier courant a des sous-dossiers, seules les photos dont le nom
+   correspond à un dossier de l'arborescence filtrée sont conservées. */
 function computeView() {
-  const view = isFiltering()
-    ? state.images.filter((img) => dirNameMatchesFilter(img.stem))
-    : state.images;
+  let view = state.images;
+  if (filterAppliesToView()) {
+    view = state.images.filter((img) => dirNameInFilteredTree(img.stem));
+  }
   if (state.focus >= view.length) state.focus = Math.max(0, view.length - 1);
   return view;
 }
@@ -654,7 +687,7 @@ function renderGrid() {
   state.thumbURLs = [];
   const grid = $("grid");
   $("emptyMsg").hidden = state.view.length > 0;
-  $("emptyMsg").textContent = isFiltering()
+  $("emptyMsg").textContent = filterAppliesToView()
     ? "Aucune image ne correspond au filtre."
     : "Aucune image dans ce dossier.";
   grid.innerHTML = "";
