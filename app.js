@@ -284,6 +284,7 @@ function renderTagButtons() {
       else state.filterTags.add(t);
       renderTagButtons();
       renderTree();
+      applyFilterToView();
     });
     box.appendChild(b);
   }
@@ -316,6 +317,17 @@ function effectivePeriod(rel) {
     if (!cur) return "";
     cur = parentRel(cur);
   }
+}
+
+/* Vrai si un dossier de l'arborescence portant ce nom correspond au filtre. */
+function dirNameMatchesFilter(name) {
+  const queue = [...state.tree];
+  while (queue.length) {
+    const n = queue.shift();
+    if (n.name === name && dirMatchesFilter(n.path)) return true;
+    queue.push(...n.children);
+  }
+  return false;
 }
 
 /* ---------- périodes (manuelles, par dossier) ---------- */
@@ -354,6 +366,7 @@ function onFilterPeriodChange() {
   state.periodMonth = document.querySelector("select.period-month").value;
   renderFilterPeriodSelectors();
   renderTree();
+  applyFilterToView();
 }
 
 async function onDirPeriodChange() {
@@ -557,7 +570,7 @@ async function selectDir(rel, pushHistory = true) {
   closeFullscreen();
   stopSlideshow();
   state.images = await listImages(rel);
-  state.view = state.images;
+  state.view = computeView();
   $("dirTitle").textContent = rel ? "/" + rel : state.rootName + " (racine)";
   renderGrid();
   renderTagPanel();
@@ -620,12 +633,30 @@ const thumbObserver = new IntersectionObserver((entries) => {
   }
 }, { root: $("content"), rootMargin: "400px" });
 
+/* Liste des vignettes affichées : quand un filtre est actif, seules les
+   photos dont le nom correspond à un dossier filtré sont conservées. */
+function computeView() {
+  const view = isFiltering()
+    ? state.images.filter((img) => dirNameMatchesFilter(img.stem))
+    : state.images;
+  if (state.focus >= view.length) state.focus = Math.max(0, view.length - 1);
+  return view;
+}
+
+function applyFilterToView() {
+  state.view = computeView();
+  renderGrid();
+}
+
 function renderGrid() {
   thumbObserver.disconnect();
   state.thumbURLs.forEach((u) => URL.revokeObjectURL(u));
   state.thumbURLs = [];
   const grid = $("grid");
   $("emptyMsg").hidden = state.view.length > 0;
+  $("emptyMsg").textContent = isFiltering()
+    ? "Aucune image ne correspond au filtre."
+    : "Aucune image dans ce dossier.";
   grid.innerHTML = "";
   state.view.forEach((img, i) => {
     const cell = document.createElement("button");
@@ -755,6 +786,7 @@ async function updateTags(tags) {
   renderTagPanel();
   renderTagButtons();
   renderTree();
+  applyFilterToView();
 }
 
 async function addTag() {
@@ -812,7 +844,7 @@ $("tabAlpha").addEventListener("click", () => setSortMode("alpha"));
 $("tabChrono").addEventListener("click", () => setSortMode("chrono"));
 $("regenBtn").addEventListener("click", () => regenerateThumbs().catch((e) => alert(e.message)));
 $("tagAddBtn").addEventListener("click", () => addTag().catch((e) => alert(e.message)));
-$("filterInput").addEventListener("input", (e) => { state.filter = e.target.value; renderTree(); });
+$("filterInput").addEventListener("input", (e) => { state.filter = e.target.value; renderTree(); applyFilterToView(); });
 $("clearFilterBtn").addEventListener("click", () => {
   $("filterInput").value = "";
   state.filter = "";
@@ -822,6 +854,7 @@ $("clearFilterBtn").addEventListener("click", () => {
   renderTagButtons();
   renderFilterPeriodSelectors();
   renderTree();
+  applyFilterToView();
 });
 $("refreshTagsBtn").addEventListener("click", async () => {
   if (!state.root) return;
@@ -831,6 +864,7 @@ $("refreshTagsBtn").addEventListener("click", async () => {
   renderDirPeriodSelectors();
   renderTagPanel();
   renderTree();
+  applyFilterToView();
 });
 document.querySelectorAll("input.period-year").forEach((el) => el.addEventListener("change", onFilterPeriodChange));
 document.querySelectorAll("select.period-month").forEach((sel) => sel.addEventListener("change", onFilterPeriodChange));
