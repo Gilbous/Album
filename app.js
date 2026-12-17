@@ -20,6 +20,7 @@ const state = {
   currentDir: "",
   images: [],
   view: [],
+  viewSeq: 0,
   history: [],
   tags: {},
   periods: {},
@@ -201,7 +202,7 @@ async function listImages(rel) {
   const out = [];
   for await (const [name, h] of handle.entries()) {
     if (h.kind === "file" && isImageName(name)) {
-      out.push({ name, stem: name.slice(0, name.lastIndexOf(".")), handle: h, _file: null });
+      out.push({ name, stem: name.slice(0, name.lastIndexOf(".")), handle: h, _file: null, dir: rel });
     }
   }
   return out.sort((a, b) => naturalCompare(a.name, b.name));
@@ -284,7 +285,7 @@ function renderTagButtons() {
       else state.filterTags.add(t);
       renderTagButtons();
       renderTree();
-      applyFilterToView();
+      applyFilterToView().catch(() => {});
     });
     box.appendChild(b);
   }
@@ -339,16 +340,18 @@ function dirVisibleInFilteredTree(rel) {
   return false;
 }
 
-/* Vrai si un dossier de l'arborescence portant ce nom apparaît dans
-   l'arborescence filtrée du panneau gauche. */
-function dirNameInFilteredTree(name) {
-  const queue = [...state.tree];
-  while (queue.length) {
-    const n = queue.shift();
-    if (n.name === name && dirVisibleInFilteredTree(n.path)) return true;
-    queue.push(...n.children);
-  }
-  return false;
+/* Dossiers feuilles (sans sous-dossier) visibles dans l'arborescence
+   filtrée du panneau gauche. */
+function collectFilteredLeaves() {
+  const out = [];
+  const walk = (nodes) => {
+    for (const n of nodes) {
+      if (!n.children.length && dirVisibleInFilteredTree(n.path)) out.push(n);
+      walk(n.children);
+    }
+  };
+  walk(state.tree);
+  return out;
 }
 
 /* ---------- périodes (manuelles, par dossier) ---------- */
@@ -387,7 +390,7 @@ function onFilterPeriodChange() {
   state.periodMonth = document.querySelector("select.period-month").value;
   renderFilterPeriodSelectors();
   renderTree();
-  applyFilterToView();
+  applyFilterToView().catch(() => {});
 }
 
 async function onDirPeriodChange() {
@@ -591,7 +594,7 @@ async function selectDir(rel, pushHistory = true) {
   closeFullscreen();
   stopSlideshow();
   state.images = await listImages(rel);
-  state.view = computeView();
+  state.view = await computeView();
   $("dirTitle").textContent = rel ? "/" + rel : state.rootName + " (racine)";
   renderGrid();
   renderTagPanel();
@@ -601,7 +604,7 @@ async function selectDir(rel, pushHistory = true) {
 
 async function thumbKey(img) {
   const f = await getFile(img);
-  const rel = state.currentDir ? state.currentDir + "/" : "";
+  const rel = img.dir ? img.dir + "/" : "";
   return rel + img.name + "|" + f.size + "|" + f.lastModified;
 }
 
@@ -664,20 +667,32 @@ function filterAppliesToView() {
   return !!(node && node.children.length);
 }
 
-/* Liste des vignettes affichées : quand un filtre est actif et que le
-   dossier courant a des sous-dossiers, seules les photos dont le nom
-   correspond à un dossier de l'arborescence filtrée sont conservées. */
-function computeView() {
+/* Liste des vignettes affichées. Quand un filtre est actif et que le
+   dossier courant a des sous-dossiers, la grille montre les images
+   associées aux dossiers feuilles de l'arborescence filtrée (l'image
+   de même nom située dans le dossier parent de chaque feuille). */
+async function computeView() {
   let view = state.images;
   if (filterAppliesToView()) {
-    view = state.images.filter((img) => dirNameInFilteredTree(img.stem));
+    const parents = new Map();
+    view = [];
+    for (const leaf of collectFilteredLeaves()) {
+      const parent = parentRel(leaf.path);
+      if (!parents.has(parent)) parents.set(parent, await listImages(parent));
+      const img = parents.get(parent).find((im) => im.stem === leaf.name);
+      if (img) view.push(img);
+    }
+    view.sort((a, b) => naturalCompare(a.name, b.name));
   }
   if (state.focus >= view.length) state.focus = Math.max(0, view.length - 1);
   return view;
 }
 
-function applyFilterToView() {
-  state.view = computeView();
+async function applyFilterToView() {
+  const seq = ++state.viewSeq;
+  const view = await computeView();
+  if (seq !== state.viewSeq) return;
+  state.view = view;
   renderGrid();
 }
 
@@ -819,7 +834,7 @@ async function updateTags(tags) {
   renderTagPanel();
   renderTagButtons();
   renderTree();
-  applyFilterToView();
+  applyFilterToView().catch(() => {});
 }
 
 async function addTag() {
@@ -877,7 +892,7 @@ $("tabAlpha").addEventListener("click", () => setSortMode("alpha"));
 $("tabChrono").addEventListener("click", () => setSortMode("chrono"));
 $("regenBtn").addEventListener("click", () => regenerateThumbs().catch((e) => alert(e.message)));
 $("tagAddBtn").addEventListener("click", () => addTag().catch((e) => alert(e.message)));
-$("filterInput").addEventListener("input", (e) => { state.filter = e.target.value; renderTree(); applyFilterToView(); });
+$("filterInput").addEventListener("input", (e) => { state.filter = e.target.value; renderTree(); applyFilterToView().catch(() => {}); });
 $("clearFilterBtn").addEventListener("click", () => {
   $("filterInput").value = "";
   state.filter = "";
@@ -887,7 +902,7 @@ $("clearFilterBtn").addEventListener("click", () => {
   renderTagButtons();
   renderFilterPeriodSelectors();
   renderTree();
-  applyFilterToView();
+  applyFilterToView().catch(() => {});
 });
 $("refreshTagsBtn").addEventListener("click", async () => {
   if (!state.root) return;
@@ -897,7 +912,7 @@ $("refreshTagsBtn").addEventListener("click", async () => {
   renderDirPeriodSelectors();
   renderTagPanel();
   renderTree();
-  applyFilterToView();
+  applyFilterToView().catch(() => {});
 });
 document.querySelectorAll("input.period-year").forEach((el) => el.addEventListener("change", onFilterPeriodChange));
 document.querySelectorAll("select.period-month").forEach((sel) => sel.addEventListener("change", onFilterPeriodChange));
