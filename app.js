@@ -439,6 +439,11 @@ function findDirByName(name) {
     const child = current.children.find((n) => n.name === name);
     if (child) return child;
   }
+  return findDirByNameGlobal(name);
+}
+
+/* Recherche d'un dossier par son nom parmi tous les sous-dossiers de la racine. */
+function findDirByNameGlobal(name) {
   const queue = [...state.tree];
   while (queue.length) {
     const n = queue.shift();
@@ -446,6 +451,13 @@ function findDirByName(name) {
     queue.push(...n.children);
   }
   return null;
+}
+
+/* Nom de dossier extrait d'une vignette nommée « AAAA-MM - Nom du dossier ». */
+const DATED_NAME_RE = /^\d{4}-\d{2}\s+-\s+(.+)$/;
+function extractDatedDirName(stem) {
+  const m = DATED_NAME_RE.exec(stem);
+  return m ? m[1] : null;
 }
 
 function collectVisible(nodes, ancestorVisible) {
@@ -771,6 +783,13 @@ async function regenerateThumbs() {
 function openImage(i) {
   const img = state.view[i];
   if (!img) return;
+  /* Priorité absolue : une vignette « AAAA-MM - Nom » ouvre le dossier
+     « Nom » recherché dans toute l'arborescence, avant toute autre règle. */
+  const dated = extractDatedDirName(img.stem);
+  if (dated) {
+    const target = findDirByNameGlobal(dated);
+    if (target) { selectDir(target.path); return; }
+  }
   const target = findDirByName(img.stem);
   if (target) selectDir(target.path);
   else openFullscreen(i);
