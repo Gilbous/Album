@@ -38,7 +38,10 @@ lecture/écriture. Le dossier est mémorisé entre les sessions (bouton
   (IndexedDB) ; bouton « Régénérer les vignettes » pour vider le cache du dossier
   courant.
 - Clic sur une vignette :
-  - si le nom de l'image correspond à un dossier scanné → ouverture de ce
+  - si le nom de l'image suit le motif `AAAA-MM - Nom` → ouverture du dossier
+    « Nom » recherché parmi **tous les sous-dossiers de la racine**
+    (prioritaire sur toute autre règle) ;
+  - sinon, si le nom de l'image correspond à un dossier scanné → ouverture de ce
     sous-dossier, l'arborescence se positionne dessus (`Page Up` pour revenir) ;
   - sinon → image en plein écran (`Échap` pour revenir, `Home` lance le diaporama
     — badge « ▶ DIAPORAMA » en haut à droite —, `End` l'interrompt).
